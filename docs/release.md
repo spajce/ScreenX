@@ -1,0 +1,62 @@
+# Release notes
+
+Canonical procedures live in the `screenx-release` skill. This page is the short operator view.
+
+## Versioning
+
+`MAJOR.MINOR.PATCH`. While in prototype (0.x), minor bumps may break settings or document
+formats; a migration is required for history and settings rather than a silent reset.
+
+Update all of: `package.json`, `src-tauri/Cargo.toml` (`workspace.package.version`),
+`src-tauri/tauri.conf.json` (`version`), and the changelog entry.
+
+## Build
+
+```bash
+pnpm install --frozen-lockfile
+pnpm lint && pnpm typecheck && pnpm test
+cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+pnpm tauri build                 # host OS bundle
+pnpm tauri build --target universal-apple-darwin   # macOS universal
+```
+
+## Artifacts per OS
+
+| OS | Artifacts |
+|---|---|
+| macOS | `ScreenX.app`, `.dmg`, update tarball; universal (aarch64 + x86_64), min 13.0 |
+| Windows | NSIS `.exe`, MSI; x86_64 |
+| Linux | `.deb`, `.rpm`, AppImage; x86_64 |
+
+FFmpeg ships as an LGPL sidecar (PLAN.md §11) from M3 onward; verify `licenses/ffmpeg/` exists in
+the bundle before shipping.
+
+## Signing
+
+- macOS: Developer ID Application, hardened runtime, notarize with `notarytool`, staple the
+  ticket; verify `spctl --assess --type execute`.
+- Windows: Azure Trusted Signing (or an EV certificate), timestamp every binary.
+- Linux: sign packages/repo metadata; publish checksums.
+
+Secrets live only in CI; never in the repository or the app.
+
+## Checklist
+
+- [ ] QA matrix (`docs/qa.md`) passed on all three OSes
+- [ ] Version bumped in all four files; changelog written
+- [ ] `THIRD_PARTY.md` current; `deny.toml` check green; license files in the bundle
+- [ ] Artifact size within budget (PLAN.md §7)
+- [ ] Notarization/signing verified on a clean machine
+- [ ] Update manifest published and a previous version was upgraded successfully
+- [ ] Rollback path recorded (previous artifacts remain downloadable)
+
+## Failure playbook
+
+| Symptom | First check |
+|---|---|
+| Notarization rejected | `codesign --verify --deep --strict`; unsigned nested binary or missing entitlement |
+| App crashes at launch on another Mac | Hardened-runtime JIT/WebView entitlement; min OS version |
+| Hotkeys dead after upgrade | Shortcut conflict detection log; user re-grant after OS update |
+| Updater fails signature check | Public key mismatch between manifest and build; never bypass |

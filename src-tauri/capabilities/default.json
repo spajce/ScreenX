@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Main window: invoke the app's own commands only.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

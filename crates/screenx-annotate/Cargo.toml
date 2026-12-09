@@ -1,0 +1,15 @@
+[package]
+name = "screenx-annotate"
+description = "Annotation document model and export pipeline for ScreenX"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+screenx-core = { path = "../screenx-core" }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"

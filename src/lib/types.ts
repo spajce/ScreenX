@@ -1,0 +1,82 @@
+export type Page = "history" | "settings";
+
+export interface MonitorInfo {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scaleFactor: number;
+  isPrimary: boolean;
+}
+
+export type CaptureKind = "image" | "video" | "gif" | "file";
+
+export type CaptureMode =
+  | "region"
+  | "window"
+  | "monitor"
+  | "screen"
+  | "last"
+  | "scrolling"
+  | "recording";
+
+export interface CaptureSummary {
+  id: string;
+  kind: CaptureKind;
+  /** Unix milliseconds. */
+  createdAt: number;
+  path: string;
+  thumbPath: string | null;
+  width: number | null;
+  height: number | null;
+  mode: CaptureMode | null;
+  appName: string | null;
+  title: string | null;
+  durationMs: number | null;
+  pinned: boolean;
+  bytes: number;
+}
+
+export interface HistoryQuery {
+  query?: string;
+  kind?: CaptureKind | "all";
+  limit?: number;
+  offset?: number;
+}
+
+export interface AppInfo {
+  version: string;
+  os: string;
+  arch: string;
+  dataDir: string;
+}
+
+export type Theme = "dark" | "light" | "system";
+
+export interface Settings {
+  theme: Theme;
+  saveDir: string | null;
+  copyOnCapture: boolean;
+  openEditorOnCapture: boolean;
+  retentionDays: number | null;
+  launchAtLogin: boolean;
+  playSound: boolean;
+}
+
+export interface AppErrorPayload {
+  code: string;
+  message: string;
+  hint?: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: "dark",
+  saveDir: null,
+  copyOnCapture: true,
+  openEditorOnCapture: false,
+  retentionDays: null,
+  launchAtLogin: false,
+  playSound: false,
+};

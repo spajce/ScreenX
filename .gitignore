@@ -1,0 +1,41 @@
+# Dependencies / build output
+node_modules/
+dist/
+src-tauri/gen/
+dist-ssr/
+target/
+*.tsbuildinfo
+
+# Tauri
+src-tauri/target/
+src-tauri/binaries/
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.cer
+*.key
+*.pem
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Test & tooling artifacts
+coverage/
+playwright-report/
+test-results/
+.cache/
+*.log
+
+# Local artifacts that must never be committed
+*.screenx.json
+drafts/
+/screenshots/

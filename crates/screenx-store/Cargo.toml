@@ -1,0 +1,15 @@
+[package]
+name = "screenx-store"
+description = "Capture history, assets, and drafts for ScreenX"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+screenx-core = { path = "../screenx-core" }
+serde.workspace = true
+rusqlite = { version = "0.43", features = ["bundled"] }
+
+[lints.rust]
+unsafe_code = "forbid"

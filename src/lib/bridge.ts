@@ -3,10 +3,17 @@ import { mockInvoke } from "./mock";
 import type {
   AppErrorPayload,
   AppInfo,
+  CaptureStatus,
   CaptureSummary,
+  CommitResult,
+  FramePayload,
   HistoryQuery,
   MonitorInfo,
+  OverlayMode,
+  Rect,
   Settings,
+  ToastPayload,
+  WindowPayload,
 } from "./types";
 
 export class AppError extends Error {
@@ -55,11 +62,66 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
   }
 }
 
+/** Wire shape returned by the Rust `CaptureSummary` (camelCase). */
+interface BackendCaptureSummary {
+  id: string;
+  kind: CaptureSummary["kind"];
+  mode: CaptureSummary["mode"];
+  width: number;
+  height: number;
+  format: string;
+  filePath: string;
+  thumbPath: string | null;
+  appName: string | null;
+  monitor: string | null;
+  bytes: number;
+  createdAt: number;
+}
+
+function adaptSummary(row: BackendCaptureSummary | CaptureSummary): CaptureSummary {
+  if (!("filePath" in row)) return row;
+  return {
+    id: row.id,
+    kind: row.kind,
+    createdAt: row.createdAt,
+    path: row.filePath,
+    thumbPath: row.thumbPath,
+    width: row.width,
+    height: row.height,
+    mode: row.mode,
+    appName: row.appName,
+    title: null,
+    durationMs: null,
+    pinned: false,
+    bytes: row.bytes,
+  };
+}
+
 export const api = {
   appInfo: () => call<AppInfo>("app_info"),
   monitors: () => call<MonitorInfo[]>("monitors_list"),
-  history: (query: HistoryQuery = {}) => call<CaptureSummary[]>("history_list", { query }),
+  history: async (query: HistoryQuery = {}) => {
+    const rows = await call<Array<BackendCaptureSummary | CaptureSummary>>("history_list", {
+      query: { search: query.query, limit: query.limit },
+    });
+    const mapped = rows.map(adaptSummary);
+    return query.kind && query.kind !== "all"
+      ? mapped.filter((item) => item.kind === query.kind)
+      : mapped;
+  },
   deleteCapture: (id: string) => call<void>("history_delete", { id }),
   getSettings: () => call<Settings>("settings_get"),
   setSettings: (settings: Settings) => call<Settings>("settings_set", { settings }),
+
+  beginCapture: (mode: OverlayMode) => call<void>("begin_capture", { mode }),
+  overlayFrame: (monitorId: number) => call<FramePayload>("overlay_frame", { monitorId }),
+  overlayWindows: (monitorId: number) => call<WindowPayload[]>("overlay_windows", { monitorId }),
+  overlayCommit: (monitorId: number, rect: Rect) =>
+    call<CommitResult>("overlay_commit", { monitorId, rect }),
+  overlayCancel: () => call<void>("overlay_cancel"),
+  overlayColor: (monitorId: number, x: number, y: number) =>
+    call<string>("overlay_color", { monitorId, x, y }),
+  copyColor: (hex: string) => call<void>("overlay_copy_color", { hex }),
+  toastPayload: () => call<ToastPayload | null>("toast_payload"),
+  captureStatus: () => call<CaptureStatus>("capture_status"),
 };

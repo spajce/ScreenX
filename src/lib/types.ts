@@ -71,6 +71,55 @@ export interface AppErrorPayload {
   hint?: string;
 }
 
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type OverlayMode = "region" | "window" | "monitor" | "fullscreen" | "last";
+
+export interface FramePayload {
+  captureId: string;
+  monitor: MonitorInfo;
+  path: string;
+  width: number;
+  height: number;
+  scale: number;
+  mode: OverlayMode;
+  lastRect: Rect | null;
+}
+
+export interface WindowPayload {
+  id: number;
+  appName: string;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  z: number;
+}
+
+export interface CommitResult {
+  id: string;
+  filePath: string;
+  width: number;
+  height: number;
+  bytes: number;
+  copied: boolean;
+}
+
+export interface ToastPayload {
+  title: string;
+  body: string;
+}
+
+export interface CaptureStatus {
+  hotkeyError: string | null;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
   saveDir: null,

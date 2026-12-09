@@ -95,3 +95,9 @@ html.light {
   --color-danger: #c93a33;
   color-scheme: light;
 }
+
+/* Capture windows paint over live content; their webview must be transparent. */
+body[data-surface="overlay"],
+body[data-surface="toast"] {
+  background: transparent;
+}

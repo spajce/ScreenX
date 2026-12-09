@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager};
 use screenx_core::ScreenxError;
 use screenx_store::HistoryStore;
 
+use crate::capture::CaptureRuntime;
 use crate::settings::SettingsStore;
 
 /// App-data locations resolved once at startup. Everything the app writes lives
@@ -23,6 +24,7 @@ pub struct AppState {
     pub paths: AppPaths,
     pub settings: SettingsStore,
     pub history: HistoryStore,
+    pub capture: CaptureRuntime,
 }
 
 impl AppState {
@@ -67,6 +69,7 @@ impl AppState {
             paths,
             settings,
             history,
+            capture: CaptureRuntime::default(),
         })
     }
 }

@@ -1,0 +1,85 @@
+use serde::Serialize;
+use xcap::Window;
+
+use screenx_core::{Result, ScreenxError};
+
+use crate::monitor::native_to_logical;
+
+/// A visible window, in desktop logical units, with its stacking order.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowInfo {
+    pub id: u32,
+    pub pid: u32,
+    pub app_name: String,
+    pub title: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    /// Higher means closer to the front.
+    pub z: i32,
+}
+
+fn capture_error(error: impl std::fmt::Display) -> ScreenxError {
+    ScreenxError::Capture(error.to_string())
+}
+
+/// Every capturable window except the caller's own process.
+pub fn list_windows(exclude_pid: u32) -> Result<Vec<WindowInfo>> {
+    let windows = Window::all().map_err(capture_error)?;
+    let mut result = Vec::with_capacity(windows.len());
+
+    for window in windows {
+        let pid = match window.pid() {
+            Ok(pid) => pid,
+            Err(_) => continue,
+        };
+        if pid == exclude_pid {
+            continue;
+        }
+
+        let minimized = window.is_minimized().unwrap_or(false);
+        let (Ok(x), Ok(y), Ok(width), Ok(height)) =
+            (window.x(), window.y(), window.width(), window.height())
+        else {
+            continue;
+        };
+        if minimized || width < 2 || height < 2 {
+            continue;
+        }
+
+        let scale = window_scale(x, y, width, height);
+        let (x, y, width, height) =
+            native_to_logical(x, y, width, height, scale, cfg!(target_os = "macos"));
+
+        result.push(WindowInfo {
+            id: window.id().unwrap_or_default(),
+            pid,
+            app_name: window.app_name().unwrap_or_default(),
+            title: window.title().unwrap_or_default(),
+            x,
+            y,
+            width,
+            height,
+            z: window.z().unwrap_or_default(),
+        });
+    }
+
+    tracing::debug!(count = result.len(), "windows enumerated");
+    Ok(result)
+}
+
+#[cfg(target_os = "macos")]
+fn window_scale(_x: i32, _y: i32, _width: u32, _height: u32) -> f32 {
+    1.0
+}
+
+#[cfg(not(target_os = "macos"))]
+fn window_scale(x: i32, y: i32, width: u32, height: u32) -> f32 {
+    let center_x = x.saturating_add((width / 2) as i32);
+    let center_y = y.saturating_add((height / 2) as i32);
+    xcap::Monitor::from_point(center_x, center_y)
+        .and_then(|monitor| monitor.scale_factor())
+        .unwrap_or(1.0)
+}

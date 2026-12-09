@@ -1,12 +1,19 @@
-//! Snapshot capture and the monitor model.
+//! Snapshot capture and the window/monitor model.
 //!
-//! Everything here returns **physical pixels**. The overlay maps webview
-//! coordinates to these values using [`MonitorInfo::scale_factor`]; capture
-//! commits crop the snapshot taken before the overlay appeared — never a
-//! second grab.
+//! Sessions capture every display once, up front. The overlay draws those
+//! frozen frames, and a commit crops the snapshot taken before the overlay
+//! appeared — never a second grab.
+//!
+//! Coordinates: [`MonitorInfo`] and [`WindowInfo`] are in **desktop logical
+//! units**, because that is what the window manager uses for placement.
+//! [`MonitorFrame`] carries the physical pixels and the measured scale.
 
+mod frame;
 mod grab;
 mod monitor;
+mod window;
 
+pub use frame::{MonitorFrame, capture_frames};
 pub use grab::{RasterImage, capture_monitor};
 pub use monitor::{MonitorInfo, list_monitors};
+pub use window::{WindowInfo, list_windows};

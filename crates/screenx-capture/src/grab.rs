@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use image::{ColorType, ImageFormat};
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use image::{ExtendedColorType, ImageEncoder};
 use xcap::Monitor;
 
 use screenx_core::{Rect, Result, ScreenxError};
@@ -67,16 +68,36 @@ impl RasterImage {
         RasterImage::new(rect.width, rect.height, out).ok()
     }
 
+    /// Encodes PNG with a fast setting: overlay frames are short-lived and the
+    /// user is waiting on this write, so speed wins over a few saved bytes.
     pub fn write_png(&self, path: &Path) -> Result<()> {
-        image::save_buffer_with_format(
-            path,
-            &self.rgba,
-            self.width,
-            self.height,
-            ColorType::Rgba8,
-            ImageFormat::Png,
-        )
-        .map_err(|error| ScreenxError::Storage(format!("write {}: {error}", path.display())))
+        let file = std::fs::File::create(path).map_err(|error| {
+            ScreenxError::Storage(format!("create {}: {error}", path.display()))
+        })?;
+        let encoder = PngEncoder::new_with_quality(
+            std::io::BufWriter::new(file),
+            CompressionType::Fast,
+            FilterType::Sub,
+        );
+        encoder
+            .write_image(
+                &self.rgba,
+                self.width,
+                self.height,
+                ExtendedColorType::Rgba8,
+            )
+            .map_err(|error| ScreenxError::Storage(format!("write {}: {error}", path.display())))
+    }
+
+    /// One RGBA pixel in image-local physical coordinates.
+    pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        let index = (y as usize * self.width as usize + x as usize) * 4;
+        self.rgba
+            .get(index..index + 4)
+            .map(|pixel| [pixel[0], pixel[1], pixel[2], pixel[3]])
     }
 }
 
@@ -136,5 +157,12 @@ mod tests {
         let clamped = image.crop(Rect::new(2, 2, 10, 10)).expect("clamped");
         assert_eq!((clamped.width, clamped.height), (2, 1));
         assert!(image.crop(Rect::new(4, 0, 2, 2)).is_none());
+    }
+
+    #[test]
+    fn pixel_is_bounds_checked() {
+        let image = checkerboard(4, 3);
+        assert_eq!(image.pixel(1, 1), Some([11, 11, 11, 255]));
+        assert_eq!(image.pixel(4, 0), None);
     }
 }

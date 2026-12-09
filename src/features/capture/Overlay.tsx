@@ -1,0 +1,464 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { api } from "../../lib/bridge";
+import type { FramePayload, OverlayMode, Rect, WindowPayload } from "../../lib/types";
+import {
+  buildSnapLines,
+  clampSelection,
+  MIN_SIZE,
+  moveSelection,
+  normalizeSelection,
+  resizeSelection,
+  selectionLabel,
+  snapSelection,
+  toPhysical,
+  windowAt,
+  type Handle,
+  type SnapLines,
+} from "./geometry";
+import { Loupe } from "./Loupe";
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+type Drag =
+  | { kind: "new"; start: Point; moved: boolean }
+  | { kind: "move"; start: Point; origin: Rect }
+  | { kind: "resize"; start: Point; origin: Rect; handle: Handle };
+
+const HANDLES: { handle: Handle; className: string; cursor: string }[] = [
+  { handle: "nw", className: "-left-1 -top-1", cursor: "nwse-resize" },
+  { handle: "n", className: "left-1/2 -top-1 -translate-x-1/2", cursor: "ns-resize" },
+  { handle: "ne", className: "-right-1 -top-1", cursor: "nesw-resize" },
+  { handle: "e", className: "-right-1 top-1/2 -translate-y-1/2", cursor: "ew-resize" },
+  { handle: "se", className: "-bottom-1 -right-1", cursor: "nwse-resize" },
+  { handle: "s", className: "bottom-[-4px] left-1/2 -translate-x-1/2", cursor: "ns-resize" },
+  { handle: "sw", className: "-bottom-1 -left-1", cursor: "nesw-resize" },
+  { handle: "w", className: "-left-1 top-1/2 -translate-y-1/2", cursor: "ew-resize" },
+];
+
+const MODES: { mode: OverlayMode; label: string; key: string }[] = [
+  { mode: "region", label: "Region", key: "1" },
+  { mode: "window", label: "Window", key: "2" },
+  { mode: "monitor", label: "Monitor", key: "3" },
+];
+
+export function Overlay({ monitorId, initialMode }: { monitorId: number; initialMode: OverlayMode }) {
+  const [frame, setFrame] = useState<FramePayload | null>(null);
+  const [windows, setWindows] = useState<WindowPayload[]>([]);
+  const [mode, setMode] = useState<OverlayMode>(initialMode);
+  const [selection, setSelection] = useState<Rect | null>(null);
+  const [cursor, setCursor] = useState<Point | null>(null);
+  const [hover, setHover] = useState<Rect | null>(null);
+  const [color, setColor] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const dragRef = useRef<Drag | null>(null);
+  const sampleRef = useRef(0);
+
+  const bounds = useMemo(
+    () => ({ width: frame?.monitor.width ?? 0, height: frame?.monitor.height ?? 0 }),
+    [frame],
+  );
+
+  const lines: SnapLines = useMemo(
+    () => (frame ? buildSnapLines(windows, bounds) : { xs: [], ys: [] }),
+    [frame, windows, bounds],
+  );
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([api.overlayFrame(monitorId), api.overlayWindows(monitorId)])
+      .then(([loaded, list]) => {
+        if (!alive) return;
+        setFrame(loaded);
+        setWindows(list);
+        const nextMode: OverlayMode = loaded.mode === "last" ? "region" : loaded.mode;
+        setMode(nextMode);
+        if (nextMode === "monitor") {
+          setSelection({
+            x: 0,
+            y: 0,
+            width: loaded.monitor.width,
+            height: loaded.monitor.height,
+          });
+        } else if (loaded.lastRect) {
+          setSelection(
+            clampSelection(loaded.lastRect, {
+              width: loaded.monitor.width,
+              height: loaded.monitor.height,
+            }),
+          );
+        }
+      })
+      .catch((reason: unknown) => {
+        if (!alive) return;
+        setError(reason instanceof Error ? reason.message : String(reason));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [monitorId]);
+
+  const cancel = useCallback(() => {
+    void api.overlayCancel().catch(() => undefined);
+  }, []);
+
+  const commit = useCallback(() => {
+    if (!frame || !selection || busy) return;
+    if (selection.width < MIN_SIZE || selection.height < MIN_SIZE) return;
+    setBusy(true);
+    const scaleX = frame.width / Math.max(1, frame.monitor.width);
+    const scaleY = frame.height / Math.max(1, frame.monitor.height);
+    api
+      .overlayCommit(monitorId, toPhysical(selection, scaleX, scaleY))
+      .catch((reason: unknown) => {
+        setBusy(false);
+        setError(reason instanceof Error ? reason.message : String(reason));
+      });
+  }, [busy, frame, monitorId, selection]);
+
+  const sampleColor = useCallback(
+    (point: Point) => {
+      if (!frame) return;
+      const now = performance.now();
+      if (now - sampleRef.current < 33) return;
+      sampleRef.current = now;
+      const scaleX = frame.width / Math.max(1, frame.monitor.width);
+      const scaleY = frame.height / Math.max(1, frame.monitor.height);
+      const x = Math.floor(point.x * scaleX);
+      const y = Math.floor(point.y * scaleY);
+      if (x < 0 || y < 0 || x >= frame.width || y >= frame.height) return;
+      api
+        .overlayColor(monitorId, x, y)
+        .then(setColor)
+        .catch(() => setColor(null));
+    },
+    [frame, monitorId],
+  );
+
+  const copyColor = useCallback(() => {
+    if (!color) return;
+    void api.copyColor(color).catch(() => undefined);
+  }, [color]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancel();
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commit();
+        return;
+      }
+      if (event.key.toLowerCase() === "c") {
+        copyColor();
+        return;
+      }
+      const digit = MODES.find((entry) => entry.key === event.key);
+      if (digit) {
+        event.preventDefault();
+        setMode(digit.mode);
+        if (digit.mode === "monitor" && frame) {
+          setSelection({
+            x: 0,
+            y: 0,
+            width: frame.monitor.width,
+            height: frame.monitor.height,
+          });
+        }
+        return;
+      }
+
+      if (!selection || !frame) return;
+      const step = event.shiftKey ? 10 : 1;
+      const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+      const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+      if (dx === 0 && dy === 0) return;
+      event.preventDefault();
+      if (event.metaKey || event.ctrlKey) {
+        setSelection(
+          resizeSelection(
+            selection,
+            dx < 0 ? "w" : dx > 0 ? "e" : dy < 0 ? "n" : "s",
+            dx,
+            dy,
+          ),
+        );
+      } else {
+        setSelection(moveSelection(selection, dx, dy, bounds));
+      }
+    };
+
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [bounds, cancel, commit, copyColor, frame, selection]);
+
+  const point = (event: { clientX: number; clientY: number }): Point => ({
+    x: Math.max(0, Math.min(bounds.width, event.clientX)),
+    y: Math.max(0, Math.min(bounds.height, event.clientY)),
+  });
+
+  const beginDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!frame || busy) return;
+    const at = point(event);
+    const drag = dragRef.current;
+    if (drag) return;
+
+    if (mode === "window") {
+      const target = windowAt(at, windows, bounds);
+      if (target) setSelection(target);
+      else setSelection(null);
+      return;
+    }
+
+    if (selection && inside(at, selection)) {
+      dragRef.current = { kind: "move", start: at, origin: selection };
+      return;
+    }
+
+    dragRef.current = { kind: "new", start: at, moved: false };
+    setSelection({ x: at.x, y: at.y, width: 0, height: 0 });
+  };
+
+  const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const at = point(event);
+    setCursor(at);
+    sampleColor(at);
+
+    const drag = dragRef.current;
+    if (!drag) {
+      if (mode === "window") setHover(windowAt(at, windows, bounds));
+      return;
+    }
+
+    if (drag.kind === "new") {
+      drag.moved = true;
+      const raw = normalizeSelection(drag.start, at);
+      setSelection(snapSelection(raw, lines, bounds));
+      return;
+    }
+
+    const raw =
+      drag.kind === "move"
+        ? moveSelection(drag.origin, at.x - drag.start.x, at.y - drag.start.y, bounds)
+        : resizeSelection(drag.origin, drag.handle, at.x - drag.start.x, at.y - drag.start.y);
+    setSelection(snapSelection(raw, lines, bounds));
+  };
+
+  const endDrag = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (drag?.kind === "new") {
+      setSelection((current) =>
+        current && current.width >= 1 && current.height >= 1 ? current : null,
+      );
+    }
+  };
+
+  const startHandle = (event: ReactPointerEvent<HTMLSpanElement>, handle: Handle) => {
+    if (!selection || busy) return;
+    event.stopPropagation();
+    dragRef.current = {
+      kind: "resize",
+      start: point(event),
+      origin: selection,
+      handle,
+    };
+  };
+
+  const selectMode = (next: OverlayMode) => {
+    setMode(next);
+    if (next === "monitor" && frame) {
+      setSelection({ x: 0, y: 0, width: frame.monitor.width, height: frame.monitor.height });
+    }
+  };
+
+  const physical = frame && selection ? toPhysical(
+    selection,
+    frame.width / Math.max(1, frame.monitor.width),
+    frame.height / Math.max(1, frame.monitor.height),
+  ) : null;
+
+  return (
+    <div
+      className="fixed inset-0 select-none overflow-hidden bg-black text-fg"
+      style={{ cursor: busy ? "progress" : mode === "window" ? "default" : "crosshair" }}
+      onPointerDown={beginDrag}
+      onPointerMove={moveDrag}
+      onPointerUp={endDrag}
+      onPointerLeave={() => {
+        endDrag();
+        setCursor(null);
+      }}
+      onDoubleClick={() => commit()}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        cancel();
+      }}
+    >
+      {frame ? (
+        <img
+          src={convertFileSrc(frame.path)}
+          alt=""
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          style={{ imageRendering: "pixelated" }}
+        />
+      ) : null}
+
+      {selection ? (
+        <div
+          className="absolute z-10"
+          style={{
+            left: selection.x,
+            top: selection.y,
+            width: selection.width,
+            height: selection.height,
+            boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.45)",
+            border: "1px solid rgba(76, 141, 255, 0.9)",
+            cursor: "move",
+          }}
+        >
+          <span className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
+          {HANDLES.map((handle) => (
+            <span
+              key={handle.handle}
+              role="presentation"
+              onPointerDown={(event) => startHandle(event, handle.handle)}
+              className={`absolute size-2 rounded-sm border border-accent bg-fg shadow-[0_1px_4px_rgba(0,0,0,0.6)] ${handle.className}`}
+              style={{ cursor: handle.cursor }}
+            />
+          ))}
+          {physical ? (
+            <div
+              className="pointer-events-none absolute left-0 flex -translate-y-full items-center gap-2 pb-1.5"
+              style={{ top: Math.max(0, selection.y) - 2 }}
+            >
+              <span className="rounded-md bg-accent px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-accent-ink shadow-lg">
+                {selectionLabel(selection, frame?.width ? frame.width / Math.max(1, frame.monitor.width) : 1, frame?.height ? frame.height / Math.max(1, frame.monitor.height) : 1)}
+              </span>
+              <span className="rounded-md border border-line bg-surface/90 px-1.5 py-0.5 text-[10.5px] tabular-nums text-muted">
+                @{frame?.scale.toFixed(frame.scale % 1 === 0 ? 0 : 1)}×
+              </span>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <div className="absolute inset-0 bg-black/45" />
+      )}
+
+      {mode === "window" && hover ? (
+        <div
+          className="pointer-events-none absolute z-20 border-2 border-accent/80 bg-accent/10"
+          style={{ left: hover.x, top: hover.y, width: hover.width, height: hover.height }}
+        >
+          <span className="absolute left-0 top-0 -translate-y-full rounded-t-md bg-accent px-1.5 py-0.5 text-[10.5px] font-medium text-accent-ink">
+            {windows.find(
+              (window) => window.x === hover.x && window.y === hover.y && window.width === hover.width,
+            )?.appName ?? "Window"}
+          </span>
+        </div>
+      ) : null}
+
+      {cursor ? (
+        <>
+          <span
+            className="pointer-events-none absolute inset-y-0 z-20 w-px bg-accent/40"
+            style={{ left: cursor.x }}
+          />
+          <span
+            className="pointer-events-none absolute inset-x-0 z-20 h-px bg-accent/40"
+            style={{ top: cursor.y }}
+          />
+          {frame ? <Loupe frame={frame} cursor={cursor} color={color} bounds={bounds} /> : null}
+        </>
+      ) : null}
+
+      <div className="pointer-events-none absolute inset-x-0 top-10 z-30 flex justify-center">
+        <div
+          className="pointer-events-auto flex items-center gap-1 rounded-full border border-line/80 bg-surface/95 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.55)] backdrop-blur"
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          {MODES.map((entry) => (
+            <button
+              key={entry.mode}
+              type="button"
+              onClick={() => selectMode(entry.mode)}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                mode === entry.mode
+                  ? "bg-accent text-accent-ink"
+                  : "text-muted hover:bg-raised hover:text-fg"
+              }`}
+            >
+              {entry.label}
+              <span className="ml-1.5 opacity-60">{entry.key}</span>
+            </button>
+          ))}
+          <span className="mx-1 h-4 w-px bg-line" />
+          <button
+            type="button"
+            onClick={commit}
+            disabled={busy || !selection}
+            className="rounded-full bg-fg/10 px-2.5 py-1 text-[11px] font-medium text-fg transition-colors hover:bg-fg/15 disabled:opacity-40"
+          >
+            {busy ? "Copying…" : "Capture ↵"}
+          </button>
+        </div>
+      </div>
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2">
+        <span className="rounded-full border border-line/70 bg-surface/90 px-3 py-1 text-[11px] text-muted shadow-lg backdrop-blur">
+          {selection
+            ? "Enter capture · C copy color · Esc cancel"
+            : mode === "window"
+              ? "Click a window · Esc cancel"
+              : "Drag to select · 1 region · 2 window · 3 monitor · Esc cancel"}
+        </span>
+        <span className="text-[10.5px] text-muted/60">
+          {mode === "region"
+            ? "Snaps to window edges and centers"
+            : mode === "window"
+              ? "Whole window at its real size"
+              : "Entire display"}
+        </span>
+      </div>
+
+      {error ? (
+        <div
+          className="absolute inset-0 z-50 flex items-center justify-center bg-black/60"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <div className="w-[360px] rounded-2xl border border-line bg-surface p-5 shadow-2xl">
+            <p className="text-[13px] font-semibold text-fg">Capture failed</p>
+            <p className="mt-1.5 text-[12px] leading-5 text-muted">{error}</p>
+            <button
+              type="button"
+              onClick={cancel}
+              className="mt-4 w-full rounded-lg bg-fg px-3 py-2 text-[12px] font-semibold text-canvas"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function inside(point: Point, rect: Rect): boolean {
+  return (
+    point.x >= rect.x &&
+    point.y >= rect.y &&
+    point.x < rect.x + rect.width &&
+    point.y < rect.y + rect.height
+  );
+}

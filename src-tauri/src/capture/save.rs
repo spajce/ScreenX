@@ -1,0 +1,73 @@
+use std::path::{Path, PathBuf};
+
+use tauri::{AppHandle, Manager};
+
+use screenx_capture::RasterImage;
+use screenx_core::{Result, ScreenxError};
+
+use crate::settings::Settings;
+
+pub struct SavedFile {
+    pub path: PathBuf,
+    pub bytes: u64,
+}
+
+/// Writes the committed image next to the user's other pictures. The default
+/// folder is created on first use; a configured folder wins if it exists.
+pub fn save_png(app: &AppHandle, settings: &Settings, image: &RasterImage) -> Result<SavedFile> {
+    let directory = destination(app, settings)?;
+    std::fs::create_dir_all(&directory).map_err(|error| {
+        ScreenxError::Storage(format!("create {}: {error}", directory.display()))
+    })?;
+
+    let path = unique_path(&directory);
+    image.write_png(&path)?;
+    let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+
+    tracing::info!(path = %path.display(), bytes, "capture saved");
+    Ok(SavedFile { path, bytes })
+}
+
+fn destination(app: &AppHandle, settings: &Settings) -> Result<PathBuf> {
+    let configured = settings.save_directory.trim();
+    if !configured.is_empty() {
+        return Ok(PathBuf::from(configured));
+    }
+
+    let pictures = app
+        .path()
+        .picture_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|error| ScreenxError::Storage(format!("resolve pictures folder: {error}")))?;
+    Ok(pictures.join("ScreenX"))
+}
+
+/// `ScreenX 2025-11-04 09.31.12.png`, with a numeric suffix on collision.
+fn unique_path(directory: &Path) -> PathBuf {
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S");
+    let base = format!("ScreenX {stamp}");
+    let mut path = directory.join(format!("{base}.png"));
+    let mut counter = 2;
+    while path.exists() {
+        path = directory.join(format!("{base} {counter}.png"));
+        counter += 1;
+    }
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unique_path;
+
+    #[test]
+    fn collision_adds_a_suffix() {
+        let dir = std::env::temp_dir().join(format!("screenx-save-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let first = unique_path(&dir);
+        std::fs::write(&first, b"x").expect("seed");
+        let second = unique_path(&dir);
+        assert_ne!(first, second);
+        assert!(second.to_string_lossy().contains(" 2.png"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

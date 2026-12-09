@@ -4,7 +4,13 @@ import { inTauri } from "../../lib/bridge";
 import { Button } from "../../components/ui/Button";
 import { Kbd } from "../../components/ui/Kbd";
 
-export function TitleBar({ query }: { query: string }) {
+interface TitleBarProps {
+  query: string;
+  onCapture: () => void;
+  captureDisabled: boolean;
+}
+
+export function TitleBar({ query, onCapture, captureDisabled }: TitleBarProps) {
   return (
     <header
       data-tauri-drag-region
@@ -40,8 +46,13 @@ export function TitleBar({ query }: { query: string }) {
         <Button
           variant="primary"
           size="sm"
-          disabled
-          title="The capture engine arrives in milestone M2"
+          disabled={captureDisabled}
+          onClick={onCapture}
+          title={
+            captureDisabled
+              ? "Capture runs in the desktop window (pnpm tauri dev)"
+              : "Capture a region (⌃⌥⌘3)"
+          }
           leading={<Camera className="size-3.5" aria-hidden />}
           className={clsx("gap-1.5")}
         >

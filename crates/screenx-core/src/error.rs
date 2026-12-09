@@ -15,6 +15,9 @@ pub enum ScreenxError {
     #[error("no monitor matches id {0}")]
     MonitorNotFound(u32),
 
+    #[error("a capture is already open")]
+    Busy,
+
     #[error("storage failed: {0}")]
     Storage(String),
 
@@ -34,6 +37,7 @@ impl ScreenxError {
             Self::PermissionDenied => "CAPTURE_PERMISSION_DENIED",
             Self::Capture(_) => "CAPTURE_FAILED",
             Self::MonitorNotFound(_) => "MONITOR_NOT_FOUND",
+            Self::Busy => "CAPTURE_BUSY",
             Self::Storage(_) => "STORAGE_FAILED",
             Self::NotFound => "NOT_FOUND",
             Self::InvalidInput(_) => "INVALID_INPUT",
@@ -53,6 +57,7 @@ mod tests {
             "CAPTURE_PERMISSION_DENIED"
         );
         assert_eq!(ScreenxError::MonitorNotFound(2).code(), "MONITOR_NOT_FOUND");
+        assert_eq!(ScreenxError::Busy.code(), "CAPTURE_BUSY");
         assert_eq!(
             ScreenxError::InvalidInput("x".into()).code(),
             "INVALID_INPUT"

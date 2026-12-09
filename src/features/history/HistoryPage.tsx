@@ -178,7 +178,13 @@ function Row({
   );
 }
 
-export function HistoryPage({ onOpenFolder }: { onOpenFolder?: () => void }) {
+export function HistoryPage({
+  onOpenFolder,
+  refreshKey = 0,
+}: {
+  onOpenFolder?: () => void;
+  refreshKey?: number;
+}) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("all");
   const [items, setItems] = useState<CaptureSummary[] | null>(null);
@@ -212,7 +218,7 @@ export function HistoryPage({ onOpenFolder }: { onOpenFolder?: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [debounced, kind]);
+  }, [debounced, kind, refreshKey]);
 
   const totalBytes = (items ?? []).reduce((sum, item) => sum + item.bytes, 0);
 

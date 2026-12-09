@@ -19,7 +19,7 @@ component we ship or link against, with its license and the obligations we accep
 
 ## 1. Runtime (Rust)
 
-Shipped in the M0 scaffold (versions are pinned by `Cargo.lock`):
+Shipped in the current build (versions are pinned by `Cargo.lock`):
 
 | Component | Version | License | Obligation |
 |---|---|---|---|
@@ -35,6 +35,7 @@ Shipped in the M0 scaffold (versions are pinned by `Cargo.lock`):
 | image | 0.25.10 | MIT OR Apache-2.0 | attribution only |
 | rusqlite (bundled SQLite 3.x) | 0.43.0 | MIT | SQLite public-domain notice in About |
 | serde / serde_json | 1.x | Apache-2.0 OR MIT | attribution only |
+| chrono | 0.4.45 | Apache-2.0 OR MIT | attribution only |
 | thiserror / tracing / tracing-subscriber | 2.x / 0.1.x / 0.3.x | Apache-2.0 OR MIT | attribution only |
 | @playwright/test (dev) | 1.65.2 | Apache-2.0 | not shipped |
 

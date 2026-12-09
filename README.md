@@ -5,9 +5,10 @@ A fast, local-first screen capture, annotation, and recording app for macOS, Win
 Press one hotkey, drag a region, and it is on your clipboard. If you need more, annotate,
 redact, pin, OCR, or record — without leaving the keyboard.
 
-> **Status:** milestone M0 (scaffold) landed. The shell boots with settings, monitor enumeration,
-> and local history over SQLite; the capture overlay and editor arrive in M1–M2. Scope,
-> architecture, UX, and milestones live in [PLAN.md](PLAN.md).
+> **Status:** milestone M1 (capture fast path) landed. The capture hotkey opens a frozen-frame
+> overlay with region/window/monitor modes; the selection is copied, saved to `Pictures/ScreenX`,
+> indexed in history, and confirmed with a toast. The editor arrives in M2. Scope, architecture,
+> UX, and milestones live in [PLAN.md](PLAN.md).
 
 ![History view of the shell running with the IPC mock](docs/screenshots/history.png)
 

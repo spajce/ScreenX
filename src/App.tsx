@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { api } from "./lib/bridge";
+import { X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { api, inTauri } from "./lib/bridge";
 import { applyTheme } from "./lib/theme";
-import type { AppInfo, MonitorInfo, Page } from "./lib/types";
+import type { AppErrorPayload, AppInfo, MonitorInfo, Page } from "./lib/types";
 import { Rail } from "./features/shell/Rail";
 import { TitleBar } from "./features/shell/TitleBar";
 import { StatusBar } from "./features/shell/StatusBar";
@@ -10,10 +11,24 @@ import { SettingsPage } from "./features/settings/SettingsPage";
 
 const SUBTITLE = "Screenshots and screen recording, without the friction.";
 
+function toPayload(reason: unknown): AppErrorPayload {
+  if (reason && typeof reason === "object" && "message" in reason) {
+    const error = reason as { code?: string; message: string; hint?: string };
+    return {
+      code: error.code ?? "UNKNOWN",
+      message: error.message,
+      hint: error.hint,
+    };
+  }
+  return { code: "UNKNOWN", message: String(reason) };
+}
+
 export default function App() {
   const [page, setPage] = useState<Page>("history");
   const [monitors, setMonitors] = useState<MonitorInfo[] | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [banner, setBanner] = useState<AppErrorPayload | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,25 +54,103 @@ export default function App() {
       .then((settings) => applyTheme(settings.theme))
       .catch(() => applyTheme("dark"));
 
+    api
+      .captureStatus()
+      .then((status) => {
+        if (!cancelled && status.hotkeyError) {
+          setBanner({
+            code: "HOTKEY_CONFLICT",
+            message: "The capture shortcut is unavailable.",
+            hint: status.hotkeyError,
+          });
+        }
+      })
+      .catch(() => undefined);
+
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    if (!inTauri()) return;
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+
+    const stops: Array<() => void> = [];
+    void import("@tauri-apps/api/event").then(async ({ listen }) => {
+      const stopError = await listen<AppErrorPayload>("capture://error", (event) => {
+        if (alive) setBanner(event.payload);
+      });
+      const stopCommitted = await listen("capture://committed", () => {
+        if (!alive) return;
+        setHistoryVersion((version) => version + 1);
+        setPage("history");
+      });
+      if (alive) {
+        stops.push(stopError, stopCommitted);
+        unlisten = () => {
+          for (const stop of stops) stop();
+        };
+      } else {
+        stopError();
+        stopCommitted();
+      }
+    });
+
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
+
+  const startCapture = useCallback(() => {
+    api.beginCapture("region").catch((reason: unknown) => setBanner(toPayload(reason)));
   }, []);
 
   return (
     <div className="flex h-full min-h-0 bg-canvas text-fg">
       <Rail page={page} onNavigate={setPage} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TitleBar query={SUBTITLE} />
+        <TitleBar query={SUBTITLE} onCapture={startCapture} captureDisabled={!inTauri()} />
+        {banner ? <Banner banner={banner} onDismiss={() => setBanner(null)} /> : null}
         <main className="min-h-0 flex-1 overflow-hidden">
           {page === "history" ? (
-            <HistoryPage />
+            <HistoryPage refreshKey={historyVersion} />
           ) : (
             <SettingsPage appInfo={appInfo} />
           )}
         </main>
         <StatusBar monitors={monitors} appInfo={appInfo} storageLabel="local-only history" />
       </div>
+    </div>
+  );
+}
+
+function Banner({
+  banner,
+  onDismiss,
+}: {
+  banner: AppErrorPayload;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex shrink-0 items-start gap-3 border-b border-danger/25 bg-danger/10 px-4 py-2.5 text-[11.5px]"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-fg">{banner.message}</p>
+        {banner.hint ? <p className="mt-0.5 text-muted">{banner.hint}</p> : null}
+      </div>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss error"
+        className="rounded-md p-1 text-muted transition-colors hover:bg-raised hover:text-fg"
+      >
+        <X className="size-3.5" aria-hidden />
+      </button>
     </div>
   );
 }

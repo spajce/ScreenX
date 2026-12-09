@@ -157,8 +157,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "monitors_list":
       return MOCK_MONITORS as T;
     case "history_list": {
-      const query = (args?.query ?? {}) as HistoryQuery;
-      const needle = query.query?.trim().toLowerCase() ?? "";
+      const query = (args?.query ?? {}) as HistoryQuery & { search?: string };
+      const needle = (query.search ?? query.query ?? "").trim().toLowerCase();
       const kind = query.kind ?? "all";
       const limit = query.limit ?? 200;
       const matched = MOCK_HISTORY.filter((item) => {
@@ -175,6 +175,22 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       MOCK_HISTORY.splice(index, 1);
       return undefined as T;
     }
+    case "capture_status":
+      return { hotkeyError: null } as T;
+    case "toast_payload":
+      return null as T;
+    case "begin_capture":
+    case "overlay_frame":
+    case "overlay_windows":
+    case "overlay_commit":
+    case "overlay_cancel":
+    case "overlay_color":
+    case "overlay_copy_color":
+      return fail({
+        code: "CAPTURE_UNAVAILABLE",
+        message: "Capture runs in the desktop window, not the browser preview.",
+        hint: "Start the app with pnpm tauri dev and press ⌃⌥⌘3.",
+      });
     case "settings_get":
       return readSettings() as T;
     case "settings_set": {

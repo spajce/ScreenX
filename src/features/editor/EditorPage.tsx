@@ -14,6 +14,7 @@ import {
   Pencil,
   Redo2,
   Search,
+  ShieldCheck,
   Square,
   Trash2,
   Type,
@@ -27,12 +28,15 @@ import type { Rect } from "../../lib/types";
 import { CanvasStage, type CanvasStageHandle } from "./CanvasStage";
 import {
   addNode,
+  alignNodes,
+  type AlignEdge,
   buildImageNode,
   cropBox,
   defaultStyle,
   emptyDocument,
   lowerNode,
   MAX_STEPS,
+  moveNodes,
   outputSize,
   raiseNode,
   removeEffect,
@@ -79,7 +83,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
   const [future, setFuture] = useState<EditorDocument[]>([]);
   const [tool, setTool] = useState<EditorTool>("select");
   const [style, setStyle] = useState<EditorStyle>(defaultStyle());
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [pendingCrop, setPendingCrop] = useState<Rect | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -93,6 +97,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
   const [error, setError] = useState<string | null>(null);
   const stageRef = useRef<CanvasStageHandle>(null);
   const docRef = useRef<EditorDocument | null>(null);
+  const gestureBase = useRef<EditorDocument | null>(null);
   const autoExported = useRef(false);
 
   useEffect(() => {
@@ -150,6 +155,38 @@ export function EditorPage({ captureId }: { captureId: string }) {
     setDoc(next);
   }, []);
 
+  // Gestures (drag, resize, marquee move) commit one history entry.
+  const beginGesture = useCallback(() => {
+    if (!gestureBase.current) gestureBase.current = docRef.current;
+  }, []);
+
+  const commitGesture = useCallback((next: EditorDocument) => {
+    const base = gestureBase.current;
+    gestureBase.current = null;
+    if (base && base !== next) {
+      setPast((history) => [...history, base].slice(-MAX_STEPS));
+      setFuture([]);
+    }
+    setDoc(next);
+  }, []);
+
+  const selectOne = useCallback((id: string | null, additive = false) => {
+    setSelectedIds((current) => {
+      if (!id) return additive ? current : [];
+      if (!additive) return [id];
+      return current.includes(id) ? current.filter((value) => value !== id) : [...current, id];
+    });
+  }, []);
+
+  const selectMany = useCallback((ids: string[], additive = false) => {
+    setSelectedIds((current) => {
+      if (!additive) return ids;
+      const merged = new Set(current);
+      for (const id of ids) merged.add(id);
+      return Array.from(merged);
+    });
+  }, []);
+
   const undo = useCallback(() => {
     setPast((history) => {
       if (history.length === 0) return history;
@@ -183,7 +220,11 @@ export function EditorPage({ captureId }: { captureId: string }) {
     return () => window.clearTimeout(timer);
   }, [doc, load, captureId]);
 
-  const selected = useMemo(() => doc?.nodes.find((node) => node.id === selectedId) ?? null, [doc, selectedId]);
+  const selected = useMemo(
+    () => (doc ? doc.nodes.filter((node) => selectedIds.includes(node.id)) : []),
+    [doc, selectedIds],
+  );
+  const single = selected.length === 1 ? selected[0] : null;
 
   const runExport = useCallback(
     async (action: ExportAction) => {
@@ -227,7 +268,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
       const imported = await api.editorImportImage(path);
       const node = buildImageNode(doc, imported.path, imported.width, imported.height);
       apply(addNode(doc, node));
-      setSelectedId(node.id);
+      setSelectedIds([node.id]);
     } catch (err) {
       const failure = err as AppError;
       setError(failure.message ?? "Could not insert that image.");
@@ -255,7 +296,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
 
       if (event.key === "Escape") {
         if (pendingCrop) setPendingCrop(null);
-        else setSelectedId(null);
+        else setSelectedIds([]);
         return;
       }
       if (typing) return;
@@ -276,11 +317,19 @@ export function EditorPage({ captureId }: { captureId: string }) {
         void runExport("save");
         return;
       }
+      if (meta && event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        if (docRef.current) setSelectedIds(docRef.current.nodes.map((node) => node.id));
+        return;
+      }
       if (event.key === "Delete" || event.key === "Backspace") {
-        if (selectedId && docRef.current) {
+        const ids = selectedIds;
+        if (ids.length > 0 && docRef.current) {
           event.preventDefault();
-          apply(removeNode(docRef.current, selectedId));
-          setSelectedId(null);
+          let next = docRef.current;
+          for (const id of ids) next = removeNode(next, id);
+          apply(next);
+          setSelectedIds([]);
         }
         return;
       }
@@ -290,6 +339,31 @@ export function EditorPage({ captureId }: { captureId: string }) {
         setPendingCrop(null);
         return;
       }
+
+      const arrow: Record<string, [number, number]> = {
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+        ArrowUp: [0, -1],
+        ArrowDown: [0, 1],
+      };
+      if (arrow[event.key] && selectedIds.length > 0 && docRef.current) {
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        const [dx, dy] = arrow[event.key];
+        apply(moveNodes(docRef.current, selectedIds, dx * step, dy * step));
+        return;
+      }
+
+      if ((event.key === "]" || event.key === "[") && selectedIds.length > 0 && docRef.current) {
+        event.preventDefault();
+        let next = docRef.current;
+        for (const id of selectedIds) {
+          next = event.key === "]" ? raiseNode(next, id) : lowerNode(next, id);
+        }
+        apply(next);
+        return;
+      }
+
       if (event.key === "0") stageRef.current?.fit();
       if (event.key === "1") stageRef.current?.actualSize();
       if (event.key === "+" || event.key === "=") stageRef.current?.zoomBy(1.15);
@@ -309,18 +383,19 @@ export function EditorPage({ captureId }: { captureId: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [apply, format, insertImage, pendingCrop, redo, runExport, selectedId, undo]);
+  }, [apply, insertImage, pendingCrop, redo, runExport, selectedIds, undo]);
 
   const setNode = (patch: Partial<EditorNode>) => {
-    if (!doc || !selected) return;
-    apply(updateNode(doc, selected.id, patch));
+    if (!doc || !single) return;
+    apply(updateNode(doc, single.id, patch));
   };
 
   const patchStyle = (patch: Partial<EditorStyle>) => {
-    if (!doc || !selected) return;
-    const next = { ...selected.style, ...patch };
+    if (!doc) return;
+    if (!single) return;
+    const next = { ...single.style, ...patch };
     setStyle(next);
-    apply(updateNode(doc, selected.id, { style: next }));
+    apply(updateNode(doc, single.id, { style: next }));
   };
 
   if (!inTauri()) {
@@ -336,6 +411,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
 
   const size = outputSize(doc);
   const crop = cropBox(doc);
+  const redactions = doc.effects.filter((effect) => effect.effect === "blur" || effect.effect === "pixelate").length;
 
   return (
     <div className="flex h-screen flex-col bg-canvas text-fg">
@@ -356,6 +432,15 @@ export function EditorPage({ captureId }: { captureId: string }) {
             {crop ? ` · cropped from ${doc.width} × ${doc.height}` : ""}
           </p>
         </div>
+        {redactions > 0 ? (
+          <span
+            title={`${redactions} blur or pixelate region${redactions === 1 ? "" : "s"} — applied in Rust on export`}
+            className="ml-2 flex items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-medium text-danger ring-1 ring-danger/30"
+          >
+            <ShieldCheck size={12} />
+            {redactions} redaction{redactions === 1 ? "" : "s"}
+          </span>
+        ) : null}
 
         <div className="ml-auto flex items-center gap-1">
           <IconButton label="Undo (⌘Z)" onClick={undo} disabled={past.length === 0}>
@@ -443,13 +528,15 @@ export function EditorPage({ captureId }: { captureId: string }) {
           doc={doc}
           tool={tool}
           style={style}
-          selectedId={selectedId}
+          selectedIds={selectedIds}
           image={image}
           images={images}
           pendingCrop={pendingCrop}
           onPendingCrop={setPendingCrop}
-          onSelect={setSelectedId}
-          onChange={apply}
+          onSelect={selectOne}
+          onSelectMany={selectMany}
+          onCommit={commitGesture}
+          onGestureStart={beginGesture}
           onZoom={setZoom}
         />
 
@@ -478,18 +565,39 @@ export function EditorPage({ captureId }: { captureId: string }) {
               </div>
             ) : null}
 
-            {selected ? (
+            {single ? (
               <NodeInspector
-                node={selected}
+                node={single}
                 onChangeStyle={patchStyle}
                 onChangeText={(text) => setNode({ text } as Partial<EditorNode>)}
                 onChangeNumber={(number) => setNode({ number } as Partial<EditorNode>)}
                 onChangeRotation={(rotation) => setNode({ rotation })}
-                onRaise={() => apply(raiseNode(doc, selected.id))}
-                onLower={() => apply(lowerNode(doc, selected.id))}
+                onRaise={() => apply(raiseNode(doc, single.id))}
+                onLower={() => apply(lowerNode(doc, single.id))}
                 onDelete={() => {
-                  apply(removeNode(doc, selected.id));
-                  setSelectedId(null);
+                  apply(removeNode(doc, single.id));
+                  setSelectedIds([]);
+                }}
+              />
+            ) : selected.length > 1 ? (
+              <MultiInspector
+                count={selected.length}
+                onAlign={(edge) => apply(alignNodes(doc, selectedIds, edge))}
+                onRaise={() => {
+                  let next = doc;
+                  for (const id of selectedIds) next = raiseNode(next, id);
+                  apply(next);
+                }}
+                onLower={() => {
+                  let next = doc;
+                  for (const id of selectedIds) next = lowerNode(next, id);
+                  apply(next);
+                }}
+                onDelete={() => {
+                  let next = doc;
+                  for (const id of selectedIds) next = removeNode(next, id);
+                  apply(next);
+                  setSelectedIds([]);
                 }}
               />
             ) : (
@@ -723,6 +831,66 @@ function NodeInspector({
           />
         </label>
       ) : null}
+    </div>
+  );
+}
+
+function MultiInspector({
+  count,
+  onAlign,
+  onRaise,
+  onLower,
+  onDelete,
+}: {
+  count: number;
+  onAlign: (edge: AlignEdge) => void;
+  onRaise: () => void;
+  onLower: () => void;
+  onDelete: () => void;
+}) {
+  const alignments: Array<{ edge: AlignEdge; label: string; title: string }> = [
+    { edge: "left", label: "L", title: "Align left" },
+    { edge: "center", label: "C", title: "Align horizontal centers" },
+    { edge: "right", label: "R", title: "Align right" },
+    { edge: "top", label: "T", title: "Align top" },
+    { edge: "middle", label: "M", title: "Align vertical centers" },
+    { edge: "bottom", label: "B", title: "Align bottom" },
+  ];
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <p className="text-[11px] font-medium uppercase tracking-wide text-subtle">{count} selected</p>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={onRaise} className="text-subtle hover:text-fg" aria-label="Bring forward" title="Bring forward (])">
+            <ArrowUp size={14} />
+          </button>
+          <button type="button" onClick={onLower} className="text-subtle hover:text-fg" aria-label="Send backward" title="Send backward ([)">
+            <ArrowDown size={14} />
+          </button>
+          <button type="button" onClick={onDelete} className="text-subtle hover:text-danger" aria-label="Delete selection">
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+      <p className="mt-3 text-[11px] text-muted">Align</p>
+      <div className="mt-1.5 grid grid-cols-6 gap-1">
+        {alignments.map((item) => (
+          <button
+            key={item.edge}
+            type="button"
+            onClick={() => onAlign(item.edge)}
+            title={item.title}
+            aria-label={item.title}
+            className="rounded-md bg-raised py-1.5 text-[11px] font-medium text-muted hover:text-fg"
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-[11px] leading-relaxed text-muted">
+        Drag to move the selection together. Arrow keys nudge by 1 px, Shift by 10 px. Alignment guides snap
+        to other annotations and the canvas.
+      </p>
     </div>
   );
 }

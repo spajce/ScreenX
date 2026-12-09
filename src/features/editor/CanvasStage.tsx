@@ -2,7 +2,7 @@ import Konva from "konva";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text, Transformer } from "react-konva";
 import type { Rect as RectShape } from "../../lib/types";
-import { buildNode, buildPenNode, normalizeRect, updateNode } from "./doc";
+import { buildNode, buildPenNode, normalizeRect, selectionBounds } from "./doc";
 import { arrowHead, composeBasePreview } from "./render";
 import type { EditorDocument, EditorEffect, EditorNode, EditorStyle, EditorTool } from "./types";
 
@@ -16,13 +16,15 @@ interface CanvasStageProps {
   doc: EditorDocument;
   tool: EditorTool;
   style: EditorStyle;
-  selectedId: string | null;
+  selectedIds: string[];
   image: HTMLImageElement | null;
   images?: Map<string, HTMLImageElement>;
   pendingCrop: RectShape | null;
   onPendingCrop: (rect: RectShape | null) => void;
-  onSelect: (id: string | null) => void;
-  onChange: (doc: EditorDocument) => void;
+  onSelect: (id: string | null, additive?: boolean) => void;
+  onSelectMany: (ids: string[], additive?: boolean) => void;
+  onCommit: (doc: EditorDocument) => void;
+  onGestureStart: () => void;
   onZoom?: (zoom: number) => void;
   ref?: React.Ref<CanvasStageHandle>;
 }
@@ -33,20 +35,42 @@ interface DrawState {
   square: boolean;
 }
 
+interface MarqueeState {
+  start: { x: number; y: number };
+  current: { x: number; y: number };
+  additive: boolean;
+}
+
+interface Guide {
+  orientation: "v" | "h";
+  position: number;
+}
+
+interface DragContext {
+  ids: string[];
+  boxes: Map<string, RectShape>;
+  dx: number;
+  dy: number;
+}
+
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
+const MIN_NODE = 16;
+const SNAP_SCREEN_PX = 6;
 
 export function CanvasStage({
   doc,
   tool,
   style,
-  selectedId,
+  selectedIds,
   image,
   images = new Map(),
   pendingCrop,
   onPendingCrop,
   onSelect,
-  onChange,
+  onSelectMany,
+  onCommit,
+  onGestureStart,
   onZoom,
   ref,
 }: CanvasStageProps) {
@@ -59,14 +83,18 @@ export function CanvasStage({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [draw, setDraw] = useState<DrawState | null>(null);
+  const [marquee, setMarquee] = useState<MarqueeState | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
+  const [pen, setPen] = useState<Array<{ x: number; y: number }> | null>(null);
+  const [spaceDown, setSpaceDown] = useState(false);
+  const panning = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const drag = useRef<DragContext | null>(null);
+  const fitted = useRef(false);
+
   const previewCanvas = useMemo(
     () => (image ? composeBasePreview(image, doc.width, doc.height, doc.effects) : null),
     [image, doc.width, doc.height, doc.effects],
   );
-  const [pen, setPen] = useState<Array<{ x: number; y: number }> | null>(null);
-  const [spaceDown, setSpaceDown] = useState(false);
-  const panning = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
-  const fitted = useRef(false);
 
   useEffect(() => {
     const element = containerRef.current;
@@ -86,7 +114,10 @@ export function CanvasStage({
       Math.max(MIN_ZOOM, Math.min((size.width - padding * 2) / doc.width, (size.height - padding * 2) / doc.height)),
     );
     setZoom(nextZoom);
-    setPan({ x: Math.round((size.width - doc.width * nextZoom) / 2), y: Math.round((size.height - doc.height * nextZoom) / 2) });
+    setPan({
+      x: Math.round((size.width - doc.width * nextZoom) / 2),
+      y: Math.round((size.height - doc.height * nextZoom) / 2),
+    });
   }, [doc.width, doc.height, size.width, size.height]);
 
   useEffect(() => {
@@ -129,13 +160,16 @@ export function CanvasStage({
 
   useEffect(() => onZoom?.(zoom), [zoom, onZoom]);
 
+  // Keep the transformer bound to every selected node.
   useEffect(() => {
     const transformer = transformerRef.current;
     if (!transformer) return;
-    const group = selectedId ? nodeRefs.current.get(selectedId) : null;
-    transformer.nodes(group ? [group] : []);
+    const groups = selectedIds
+      .map((id) => nodeRefs.current.get(id))
+      .filter((group): group is Konva.Group => Boolean(group));
+    transformer.nodes(groups);
     transformer.getLayer()?.batchDraw();
-  }, [selectedId, doc.nodes, tool]);
+  }, [selectedIds, doc.nodes, tool]);
 
   const toSource = useCallback(
     (point: { x: number; y: number }) => ({
@@ -150,6 +184,58 @@ export function CanvasStage({
     const position = stage?.getPointerPosition();
     return position ? toSource(position) : null;
   };
+
+  const snapDrag = useCallback(
+    (context: DragContext, dx: number, dy: number): { dx: number; dy: number; guides: Guide[] } => {
+      const threshold = Math.max(3, SNAP_SCREEN_PX / zoom);
+      const selected = new Set(context.ids);
+      const boxes = Array.from(context.boxes.values());
+      const union = selectionBounds(
+        boxes.map((box) => ({ id: "", kind: "rect", box, rotation: 0, opacity: 1, style, layer: 0 }) as EditorNode),
+      );
+      if (!union) return { dx, dy, guides: [] };
+
+      const xLines = [0, doc.width / 2, doc.width];
+      const yLines = [0, doc.height / 2, doc.height];
+      for (const node of doc.nodes) {
+        if (selected.has(node.id)) continue;
+        xLines.push(node.box.x, node.box.x + node.box.width / 2, node.box.x + node.box.width);
+        yLines.push(node.box.y, node.box.y + node.box.height / 2, node.box.y + node.box.height);
+      }
+
+      const movingX = [union.x, union.x + union.width / 2, union.x + union.width];
+      const movingY = [union.y, union.y + union.height / 2, union.y + union.height];
+
+      let bestX: { delta: number; guide: number } | null = null;
+      for (const line of movingX) {
+        for (const target of xLines) {
+          const delta = target - (line + dx);
+          if (Math.abs(delta) <= threshold && (!bestX || Math.abs(delta) < Math.abs(bestX.delta))) {
+            bestX = { delta, guide: target };
+          }
+        }
+      }
+      let bestY: { delta: number; guide: number } | null = null;
+      for (const line of movingY) {
+        for (const target of yLines) {
+          const delta = target - (line + dy);
+          if (Math.abs(delta) <= threshold && (!bestY || Math.abs(delta) < Math.abs(bestY.delta))) {
+            bestY = { delta, guide: target };
+          }
+        }
+      }
+
+      const nextGuides: Guide[] = [];
+      if (bestX) nextGuides.push({ orientation: "v", position: bestX.guide });
+      if (bestY) nextGuides.push({ orientation: "h", position: bestY.guide });
+      return {
+        dx: dx + (bestX?.delta ?? 0),
+        dy: dy + (bestY?.delta ?? 0),
+        guides: nextGuides,
+      };
+    },
+    [doc.nodes, doc.width, doc.height, style, zoom],
+  );
 
   const handlePointerDown = (event: Konva.KonvaEventObject<PointerEvent>) => {
     if (event.evt.button === 1 || spaceDown) {
@@ -171,12 +257,16 @@ export function CanvasStage({
     if (tool === "text" || tool === "step") {
       const node = buildNode(tool, { start: point, end: point, square: false }, doc, style);
       if (node) {
-        onChange({ ...doc, nodes: [...doc.nodes, node] });
+        onCommit({ ...doc, nodes: [...doc.nodes, node] });
         onSelect(node.id);
       }
       return;
     }
     setDraw({ start: point, current: point, square: event.evt.shiftKey });
+  };
+
+  const handleStagePointerDown = (event: Konva.KonvaEventObject<PointerEvent>) => {
+    handlePointerDown(event);
   };
 
   const handlePointerMove = () => {
@@ -195,8 +285,15 @@ export function CanvasStage({
     if (!point) return;
     if (pen) setPen([...pen, point]);
     if (draw) setDraw({ ...draw, current: point, square: draw.square || false });
+    if (marquee) setMarquee({ ...marquee, current: point });
     if (tool === "crop" && draw) {
-      onPendingCrop(normalizeRect({ x: draw.start.x, y: draw.start.y, width: point.x - draw.start.x, height: point.y - draw.start.y }, doc.width, doc.height));
+      onPendingCrop(
+        normalizeRect(
+          { x: draw.start.x, y: draw.start.y, width: point.x - draw.start.x, height: point.y - draw.start.y },
+          doc.width,
+          doc.height,
+        ),
+      );
     }
   };
 
@@ -208,7 +305,7 @@ export function CanvasStage({
     if (pen && pen.length > 1) {
       const node = buildPenNode(tool === "highlighter" ? "highlighter" : "pen", pen, doc, style);
       if (node) {
-        onChange({ ...doc, nodes: [...doc.nodes, node] });
+        onCommit({ ...doc, nodes: [...doc.nodes, node] });
         onSelect(node.id);
       }
     }
@@ -239,7 +336,7 @@ export function CanvasStage({
             : tool === "pixelate"
               ? { effect: "pixelate", box, block: 12 }
               : { effect: "magnifier", box, zoom: 2 };
-        onChange({ ...doc, effects: [...doc.effects, effect] });
+        onCommit({ ...doc, effects: [...doc.effects, effect] });
       }
       setDraw(null);
       return;
@@ -247,10 +344,39 @@ export function CanvasStage({
 
     const node = buildNode(tool, { start: draw.start, end: draw.current, square: draw.square }, doc, style);
     if (node) {
-      onChange({ ...doc, nodes: [...doc.nodes, node] });
+      onCommit({ ...doc, nodes: [...doc.nodes, node] });
       onSelect(node.id);
     }
     setDraw(null);
+  };
+
+  const finishMarquee = () => {
+    if (!marquee) return;
+    const box = normalizeRect(
+      {
+        x: marquee.start.x,
+        y: marquee.start.y,
+        width: marquee.current.x - marquee.start.x,
+        height: marquee.current.y - marquee.start.y,
+      },
+      doc.width,
+      doc.height,
+    );
+    setMarquee(null);
+    if (box.width < 3 && box.height < 3) {
+      if (!marquee.additive) onSelect(null);
+      return;
+    }
+    const hits = doc.nodes
+      .filter(
+        (node) =>
+          node.box.x < box.x + box.width &&
+          node.box.x + node.box.width > box.x &&
+          node.box.y < box.y + box.height &&
+          node.box.y + node.box.height > box.y,
+      )
+      .map((node) => node.id);
+    onSelectMany(hits, marquee.additive);
   };
 
   const handleWheel = (event: Konva.KonvaEventObject<WheelEvent>) => {
@@ -271,19 +397,6 @@ export function CanvasStage({
     }
   };
 
-  const previewBox = draw
-    ? normalizeRect(
-        {
-          x: draw.start.x,
-          y: draw.start.y,
-          width: draw.current.x - draw.start.x + (draw.square ? 0 : 0),
-          height: draw.current.y - draw.start.y,
-        },
-        doc.width,
-        doc.height,
-      )
-    : null;
-
   const dragRect = draw
     ? normalizeRect(
         {
@@ -291,11 +404,11 @@ export function CanvasStage({
           y: draw.start.y,
           width: draw.square
             ? Math.max(Math.abs(draw.current.x - draw.start.x), Math.abs(draw.current.y - draw.start.y)) *
-                Math.sign(draw.current.x - draw.start.x || 1)
+              Math.sign(draw.current.x - draw.start.x || 1)
             : draw.current.x - draw.start.x,
           height: draw.square
             ? Math.max(Math.abs(draw.current.x - draw.start.x), Math.abs(draw.current.y - draw.start.y)) *
-                Math.sign(draw.current.y - draw.start.y || 1)
+              Math.sign(draw.current.y - draw.start.y || 1)
             : draw.current.y - draw.start.y,
         },
         doc.width,
@@ -308,7 +421,61 @@ export function CanvasStage({
     else nodeRefs.current.delete(id);
   };
 
+  const selectedSet = new Set(selectedIds);
+  const single = selectedIds.length === 1 ? doc.nodes.find((node) => node.id === selectedIds[0]) ?? null : null;
   const crop = doc.effects.find((effect) => effect.effect === "crop");
+
+  const beginNodeDrag = (id: string) => {
+    const ids = selectedSet.has(id) ? selectedIds : [id];
+    if (!selectedSet.has(id)) onSelect(id);
+    onGestureStart();
+    const boxes = new Map<string, RectShape>();
+    for (const node of doc.nodes) {
+      if (ids.includes(node.id)) boxes.set(node.id, { ...node.box });
+    }
+    drag.current = { ids, boxes, dx: 0, dy: 0 };
+    setGuides([]);
+  };
+
+  const moveNodeDrag = (id: string, x: number, y: number) => {
+    const context = drag.current;
+    const base = context?.boxes.get(id);
+    const group = nodeRefs.current.get(id);
+    if (!context || !base || !group) return;
+    const snapped = snapDrag(context, x - base.x, y - base.y);
+    context.dx = snapped.dx;
+    context.dy = snapped.dy;
+    setGuides(snapped.guides);
+    if (snapped.dx !== x - base.x || snapped.dy !== y - base.y) {
+      group.position({ x: base.x + snapped.dx, y: base.y + snapped.dy });
+    }
+    for (const other of context.ids) {
+      if (other === id) continue;
+      const box = context.boxes.get(other);
+      const otherGroup = nodeRefs.current.get(other);
+      if (box && otherGroup) otherGroup.position({ x: box.x + snapped.dx, y: box.y + snapped.dy });
+    }
+  };
+
+  const endNodeDrag = () => {
+    const context = drag.current;
+    drag.current = null;
+    setGuides([]);
+    if (!context) return;
+    let next = doc;
+    if (context.dx !== 0 || context.dy !== 0) {
+      const ids = new Set(context.ids);
+      next = {
+        ...doc,
+        nodes: doc.nodes.map((node) => {
+          const box = context.boxes.get(node.id);
+          if (!ids.has(node.id) || !box) return node;
+          return { ...node, box: { ...box, x: Math.round(box.x + context.dx), y: Math.round(box.y + context.dy) } };
+        }),
+      };
+    }
+    onCommit(next);
+  };
 
   return (
     <div ref={containerRef} className="relative flex-1 overflow-hidden bg-[#08080a]">
@@ -316,35 +483,77 @@ export function CanvasStage({
         ref={stageRef}
         width={size.width}
         height={size.height}
-        onPointerDown={handlePointerDown}
+        onPointerDown={(event) => {
+          if (tool === "select" && event.target === stageRef.current && event.evt.button === 0 && !spaceDown) {
+            const point = pointer();
+            if (point) setMarquee({ start: point, current: point, additive: event.evt.shiftKey });
+            return;
+          }
+          handleStagePointerDown(event);
+        }}
         onPointerMove={handlePointerMove}
-        onPointerUp={finishDraw}
+        onPointerUp={() => {
+          if (marquee) {
+            finishMarquee();
+            return;
+          }
+          finishDraw();
+        }}
         onWheel={handleWheel}
         style={{ cursor: tool === "select" ? "default" : "crosshair" }}
       >
         <Layer>
           <Group ref={contentRef} x={pan.x} y={pan.y} scaleX={zoom} scaleY={zoom}>
-            <Rect x={0} y={0} width={doc.width} height={doc.height} fill="#050507" shadowColor="#000000" shadowBlur={24} shadowOpacity={0.6} />
+            <Rect x={0} y={0} width={doc.width} height={doc.height} fill="#050507" shadowColor="#000000" shadowBlur={24} shadowOpacity={0.6} listening={false} />
             {previewCanvas ? <KonvaImage image={previewCanvas} listening={false} /> : null}
 
             {doc.nodes.map((node) => (
               <NodeView
                 key={node.id}
                 node={node}
-                selected={node.id === selectedId}
+                selected={selectedSet.has(node.id)}
                 interactive={tool === "select"}
                 register={registerNode(node.id)}
-                onSelect={() => onSelect(node.id)}
-                onMove={(x, y) => onChange(updateNode(doc, node.id, { box: { ...node.box, x, y } }))}
+                onSelect={(additive) => onSelect(node.id, additive)}
+                onDragStart={() => beginNodeDrag(node.id)}
+                onDragMove={(x, y) => moveNodeDrag(node.id, x, y)}
+                onDragEnd={endNodeDrag}
                 image={node.kind === "image" ? images.get(node.path) : undefined}
-                onTransform={(width, height, rotation) =>
-                  onChange(updateNode(doc, node.id, { box: { ...node.box, width, height }, rotation }))
-                }
               />
             ))}
 
             {crop ? <CropShade doc={doc} box={crop.box} /> : null}
             {pendingCrop ? <CropShade doc={doc} box={pendingCrop} pending /> : null}
+
+            {marquee ? (
+              <Rect
+                x={Math.min(marquee.start.x, marquee.current.x)}
+                y={Math.min(marquee.start.y, marquee.current.y)}
+                width={Math.abs(marquee.current.x - marquee.start.x)}
+                height={Math.abs(marquee.current.y - marquee.start.y)}
+                fill="rgba(76,141,255,0.10)"
+                stroke="#4c8dff"
+                strokeWidth={1 / zoom}
+                dash={[4 / zoom, 4 / zoom]}
+                listening={false}
+              />
+            ) : null}
+
+            {guides.map((guide, index) => (
+              <Line
+                key={`${guide.orientation}-${guide.position}-${index}`}
+                points={
+                  guide.orientation === "v"
+                    ? [guide.position, 0, guide.position, doc.height]
+                    : [0, guide.position, doc.width, guide.position]
+                }
+                stroke="#4c8dff"
+                strokeWidth={1 / zoom}
+                dash={[6 / zoom, 4 / zoom]}
+                opacity={0.9}
+                listening={false}
+              />
+            ))}
 
             {pen && pen.length > 1 ? (
               <Line
@@ -362,33 +571,51 @@ export function CanvasStage({
 
             <Transformer
               ref={transformerRef}
-              rotateEnabled
+              rotateEnabled={selectedIds.length === 1}
+              keepRatio={single?.kind === "image"}
               borderStroke="#4c8dff"
               anchorStroke="#4c8dff"
               anchorFill="#0b0b0e"
               anchorSize={8}
               enabledAnchors={["top-left", "top-right", "bottom-left", "bottom-right"]}
+              boundBoxFunc={(_oldBox, newBox) => ({
+                ...newBox,
+                width: Math.max(MIN_NODE, newBox.width),
+                height: Math.max(MIN_NODE, newBox.height),
+              })}
+              onTransformStart={() => onGestureStart()}
               onTransformEnd={() => {
-                const group = transformerRef.current?.nodes()[0];
-                const id = selectedId;
-                const node = doc.nodes.find((item) => item.id === id);
-                if (!group || !node) return;
-                const width = Math.max(8, Math.round(node.box.width * group.scaleX()));
-                const height = Math.max(8, Math.round(node.box.height * group.scaleY()));
-                const rotation = Math.round(((group.rotation() % 360) + 360) % 360);
-                group.scale({ x: 1, y: 1 });
-                onChange(
-                  updateNode(doc, node.id, {
-                    box: { ...node.box, x: Math.round(group.x()), y: Math.round(group.y()), width, height },
-                    rotation,
-                  }),
-                );
+                const transformer = transformerRef.current;
+                const groups = transformer?.nodes() ?? [];
+                if (groups.length === 0) return;
+                let next = doc;
+                for (const group of groups) {
+                  const id = selectedIds.find((candidate) => nodeRefs.current.get(candidate) === group);
+                  const node = id ? doc.nodes.find((item) => item.id === id) : null;
+                  if (!id || !node) continue;
+                  const width = Math.max(MIN_NODE, Math.round(node.box.width * group.scaleX()));
+                  const height = Math.max(MIN_NODE, Math.round(node.box.height * group.scaleY()));
+                  const rotation = Math.round(((group.rotation() % 360) + 360) % 360);
+                  group.scale({ x: 1, y: 1 });
+                  next = {
+                    ...next,
+                    nodes: next.nodes.map((item) =>
+                      item.id === id
+                        ? {
+                            ...item,
+                            box: { ...item.box, x: Math.round(group.x()), y: Math.round(group.y()), width, height },
+                            rotation,
+                          }
+                        : item,
+                    ),
+                  };
+                }
+                onCommit(next);
               }}
             />
           </Group>
         </Layer>
       </Stage>
-      {previewBox ? null : null}
     </div>
   );
 }
@@ -399,17 +626,19 @@ function NodeView({
   interactive,
   register,
   onSelect,
-  onMove,
-  onTransform,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
   image,
 }: {
   node: EditorNode;
   selected: boolean;
   interactive: boolean;
   register: (group: Konva.Group | null) => void;
-  onSelect: () => void;
-  onMove: (x: number, y: number) => void;
-  onTransform: (width: number, height: number, rotation: number) => void;
+  onSelect: (additive: boolean) => void;
+  onDragStart: () => void;
+  onDragMove: (x: number, y: number) => void;
+  onDragEnd: () => void;
   image?: HTMLImageElement;
 }) {
   const { box, style } = node;
@@ -421,21 +650,23 @@ function NodeView({
       rotation={node.rotation}
       opacity={node.opacity}
       draggable={interactive}
-      onClick={onSelect}
-      onTap={onSelect}
-      onDragEnd={(event) => onMove(Math.round(event.target.x()), Math.round(event.target.y()))}
-      onTransformEnd={(event) => {
-        const group = event.target;
-        onTransform(
-          Math.max(8, Math.round(box.width * group.scaleX())),
-          Math.max(8, Math.round(box.height * group.scaleY())),
-          Math.round(((group.rotation() % 360) + 360) % 360),
-        );
-        group.scale({ x: 1, y: 1 });
-      }}
+      onClick={(event) => onSelect(event.evt.shiftKey)}
+      onTap={(event) => onSelect(event.evt.shiftKey)}
+      onDragStart={onDragStart}
+      onDragMove={(event) => onDragMove(event.target.x(), event.target.y())}
+      onDragEnd={onDragEnd}
     >
       {selected ? (
-        <Rect x={-2} y={-2} width={box.width + 4} height={box.height + 4} stroke="#4c8dff" strokeWidth={1} dash={[4, 4]} listening={false} />
+        <Rect
+          x={-2}
+          y={-2}
+          width={box.width + 4}
+          height={box.height + 4}
+          stroke="#4c8dff"
+          strokeWidth={1}
+          dash={[4, 4]}
+          listening={false}
+        />
       ) : null}
       {node.kind === "image" ? (
         image ? (
@@ -544,4 +775,3 @@ function CropShade({ doc, box, pending = false }: { doc: EditorDocument; box: Re
     </Group>
   );
 }
-

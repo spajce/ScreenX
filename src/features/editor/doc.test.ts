@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addEffect,
+  alignNodes,
   buildImageNode,
   buildNode,
   buildPenNode,
@@ -9,6 +10,8 @@ import {
   emptyDocument,
   nextStep,
   lowerNode,
+  moveNodes,
+  selectionBounds,
   normalizeRect,
   outputSize,
   raiseNode,
@@ -92,6 +95,30 @@ describe("editor document helpers", () => {
     const lowered = lowerNode(raised, first.id);
     expect(lowered.nodes.map((node) => node.id)).toEqual([first.id, second.id]);
     expect(lowerNode(withTwo, first.id).nodes.map((node) => node.id)).toEqual([first.id, second.id]);
+  });
+
+  it("moves only the selected nodes by a delta", () => {
+    const first = buildNode("rect", { start: { x: 0, y: 0 }, end: { x: 20, y: 20 }, square: false }, doc, defaultStyle())!;
+    const second = buildNode("ellipse", { start: { x: 40, y: 40 }, end: { x: 80, y: 80 }, square: false }, doc, defaultStyle())!;
+    const withTwo = { ...doc, nodes: [first, second] };
+    const moved = moveNodes(withTwo, [first.id], 5.4, -7.6);
+    expect(moved.nodes[0].box.x).toBe(5);
+    expect(moved.nodes[0].box.y).toBe(-8);
+    expect(moved.nodes[1].box).toEqual(second.box);
+  });
+
+  it("aligns selected nodes against the selection bounds", () => {
+    const first = buildNode("rect", { start: { x: 10, y: 10 }, end: { x: 50, y: 30 }, square: false }, doc, defaultStyle())!;
+    const second = buildNode("ellipse", { start: { x: 100, y: 60 }, end: { x: 160, y: 120 }, square: false }, doc, defaultStyle())!;
+    const withTwo = { ...doc, nodes: [first, second] };
+    expect(selectionBounds(withTwo.nodes)).toEqual({ x: 10, y: 10, width: 150, height: 110 });
+    const left = alignNodes(withTwo, [first.id, second.id], "left");
+    expect(left.nodes[0].box.x).toBe(10);
+    expect(left.nodes[1].box.x).toBe(10);
+    const bottom = alignNodes(withTwo, [first.id, second.id], "bottom");
+    expect(bottom.nodes[0].box.y).toBe(100);
+    expect(bottom.nodes[1].box.y).toBe(60);
+    expect(alignNodes(withTwo, [first.id], "left")).toBe(withTwo);
   });
 });
 

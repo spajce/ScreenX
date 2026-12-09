@@ -10,9 +10,10 @@ redact, pin, OCR, or record — without leaving the keyboard.
 > indexed in history, and confirmed with a toast. The annotation editor opens from history or with
 > `A` at capture time: shapes, arrows, pen, highlighter, text, steps, blur, pixelate, magnifier,
 > crop, rotation, z-order, and pasted images on a Konva canvas, with drafts, undo/redo, and
-> copy/save export through a deterministic Rust effect pass (PNG, JPEG, WebP). `P` floats the
-> capture as a pin. Remaining M2 polish: multi-select, alignment guides, and the UI-level undo and
-> redaction audits. Scope, architecture, UX, and milestones live in [PLAN.md](PLAN.md).
+> copy/save export through a deterministic Rust effect pass (PNG, JPEG, WebP). Multi-select works
+> with shift-click or a marquee, drags snap to alignment guides, images keep their aspect on resize,
+> and gestures commit as single undo steps. `P` floats the capture as a pin. Scope, architecture, UX,
+> and milestones live in [PLAN.md](PLAN.md).
 
 ![Editor with annotations, redaction effects, and live inspector](docs/screenshots/editor.png)
 

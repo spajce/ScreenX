@@ -253,6 +253,64 @@ export function lowerNode(doc: EditorDocument, id: string): EditorDocument {
 }
 
 /** Center a pasted image in the document, never larger than 60% of its width. */
+export function moveNodes(doc: EditorDocument, ids: string[], dx: number, dy: number): EditorDocument {
+  const selected = new Set(ids);
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) =>
+      selected.has(node.id)
+        ? {
+            ...node,
+            box: {
+              ...node.box,
+              x: Math.round(node.box.x + dx),
+              y: Math.round(node.box.y + dy),
+            },
+          }
+        : node,
+    ),
+  };
+}
+
+export type AlignEdge = "left" | "center" | "right" | "top" | "middle" | "bottom";
+
+export function selectionBounds(nodes: EditorNode[]): Rect | null {
+  if (nodes.length === 0) return null;
+  let x1 = Infinity;
+  let y1 = Infinity;
+  let x2 = -Infinity;
+  let y2 = -Infinity;
+  for (const node of nodes) {
+    x1 = Math.min(x1, node.box.x, node.box.x + node.box.width);
+    y1 = Math.min(y1, node.box.y, node.box.y + node.box.height);
+    x2 = Math.max(x2, node.box.x, node.box.x + node.box.width);
+    y2 = Math.max(y2, node.box.y, node.box.y + node.box.height);
+  }
+  return { x: Math.round(x1), y: Math.round(y1), width: Math.round(x2 - x1), height: Math.round(y2 - y1) };
+}
+
+/** Aligns the selected nodes against the selection bounds. */
+export function alignNodes(doc: EditorDocument, ids: string[], edge: AlignEdge): EditorDocument {
+  const selected = doc.nodes.filter((node) => ids.includes(node.id));
+  const bounds = selectionBounds(selected);
+  if (!bounds || selected.length < 2) return doc;
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => {
+      if (!ids.includes(node.id)) return node;
+      let x = node.box.x;
+      let y = node.box.y;
+      if (edge === "left") x = bounds.x;
+      if (edge === "center") x = Math.round(bounds.x + (bounds.width - node.box.width) / 2);
+      if (edge === "right") x = bounds.x + bounds.width - node.box.width;
+      if (edge === "top") y = bounds.y;
+      if (edge === "middle") y = Math.round(bounds.y + (bounds.height - node.box.height) / 2);
+      if (edge === "bottom") y = bounds.y + bounds.height - node.box.height;
+      return { ...node, box: { ...node.box, x, y } };
+    }),
+  };
+}
+
 export function buildImageNode(
   doc: EditorDocument,
   path: string,

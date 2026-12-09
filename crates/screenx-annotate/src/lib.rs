@@ -1,15 +1,14 @@
-//! Annotation document, effect planning, and the export pipeline seams.
+//! Annotation document, export pipeline, and effect pass.
 //!
-//! The Rust side owns geometry, clamping, and the layer order. The webview may
-//! draw a preview with CSS/canvas, but the exported file is composited here so
-//! blur and pixelate stay deterministic and irreversible.
+//! The document is the only source of truth; the canvas previews it and this
+//! crate produces the deterministic, redacted output (PLAN.md §4.5–4.6).
 
-mod document;
-mod effects;
+pub mod document;
+pub mod effects;
+pub mod image;
+pub mod pipeline;
 
-pub use document::{
-    BackgroundMode, DOCUMENT_VERSION, Document, Effect, Node, NodeKind, PlannedEffect, Style,
-};
-pub use effects::{
-    MAX_BLUR_RADIUS, MAX_PIXEL_BLOCK, MAX_SPOTLIGHT_DIM, MIN_PIXEL_BLOCK, RenderPlan,
-};
+pub use document::{BackgroundMode, DOCUMENT_VERSION, Document, Effect, Node, NodeKind, Style};
+pub use effects::{MAX_BLUR_RADIUS, MAX_PIXEL_BLOCK, MIN_PIXEL_BLOCK, RenderPlan};
+pub use image::CanvasImage;
+pub use pipeline::{ExportFormat, ExportOutput, export_image};

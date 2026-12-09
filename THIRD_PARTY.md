@@ -51,7 +51,7 @@ rxing 0.9.4 (Apache-2.0), gif 0.14.2, arboard 3.7.0, enigo 0.6.1.
 | React, React DOM | MIT | attribution only |
 | Vite, TypeScript, Vitest, Playwright | MIT / Apache-2.0 | attribution only |
 | Tailwind CSS | MIT | attribution only |
-| Konva, react-konva | MIT | attribution only (planned, M2) |
+| Konva 10.13.0, react-konva 19.3.2 | MIT | attribution only |
 | Radix UI primitives | MIT | attribution only (planned) |
 | lucide-react | ISC | keep copyright notice |
 | clsx | MIT | attribution only |

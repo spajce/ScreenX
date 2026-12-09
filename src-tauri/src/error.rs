@@ -12,6 +12,10 @@ pub struct AppError {
 }
 
 impl AppError {
+    pub fn other(message: impl Into<String>) -> Self {
+        Self::new("UNKNOWN", message, None)
+    }
+
     pub fn new(code: impl Into<String>, message: impl Into<String>, hint: Option<&str>) -> Self {
         Self {
             code: code.into(),
@@ -24,6 +28,12 @@ impl AppError {
 impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}: {}", self.code, self.message)
+    }
+}
+
+impl From<tauri::Error> for AppError {
+    fn from(error: tauri::Error) -> Self {
+        Self::new("WINDOW", error.to_string(), None)
     }
 }
 

@@ -6,6 +6,9 @@
 
 mod clipboard;
 mod overlay;
+
+pub(crate) use clipboard::copy_image;
+pub(crate) use overlay::show_toast;
 mod save;
 
 use std::collections::HashMap;
@@ -157,7 +160,7 @@ impl CaptureRuntime {
             .and_then(|regions| regions.get(&monitor_id).copied())
     }
 
-    fn set_toast(&self, payload: ToastPayload) {
+    pub(crate) fn set_toast(&self, payload: ToastPayload) {
         if let Ok(mut toast) = self.toast.lock() {
             *toast = Some(payload);
         }

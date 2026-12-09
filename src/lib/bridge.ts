@@ -6,6 +6,9 @@ import type {
   CaptureStatus,
   CaptureSummary,
   CommitResult,
+  EditorExportArgs,
+  EditorLoad,
+  ExportResult,
   FramePayload,
   HistoryQuery,
   MonitorInfo,
@@ -124,4 +127,12 @@ export const api = {
   copyColor: (hex: string) => call<void>("overlay_copy_color", { hex }),
   toastPayload: () => call<ToastPayload | null>("toast_payload"),
   captureStatus: () => call<CaptureStatus>("capture_status"),
+
+  editorOpen: (captureId: string) => call<void>("editor_open", { captureId }),
+  editorClose: () => call<void>("editor_close"),
+  editorLoad: (captureId: string) => call<EditorLoad>("editor_load", { captureId }),
+  editorSaveDraft: (captureId: string, document: string) =>
+    call<void>("editor_save_draft", { captureId, document }),
+  editorDiscardDraft: (captureId: string) => call<void>("editor_discard_draft", { captureId }),
+  editorExport: (args: EditorExportArgs) => call<ExportResult>("editor_export", { ...args }),
 };

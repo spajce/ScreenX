@@ -1,5 +1,6 @@
 mod capture;
 mod commands;
+mod editor;
 mod error;
 mod settings;
 mod state;
@@ -126,6 +127,23 @@ pub fn run() {
                     let _ = window.hide();
                 }
                 maybe_start_capture(app.handle());
+                if std::env::var_os("SCREENX_EDITOR_ON_START").is_some() {
+                    let state = app.state::<AppState>();
+                    if let Ok(rows) = state.history.list("", 10)
+                        && let Some(row) = rows.iter().find(|row| {
+                            std::path::Path::new(&row.file_path).is_file()
+                                && !row.file_path.contains("-annotated")
+                        })
+                    {
+                        if std::env::var_os("SCREENX_EDITOR_DEMO").is_some() {
+                            let _ = std::fs::write(
+                                state.paths.drafts_dir.join(format!("{}.json", row.id)),
+                                demo_document(&row.file_path),
+                            );
+                        }
+                        let _ = editor::open_window(app.handle(), &row.id);
+                    }
+                }
             }
             Ok(())
         })
@@ -162,6 +180,12 @@ pub fn run() {
             capture::overlay_color,
             capture::toast_payload,
             capture::capture_status,
+            editor::editor_open,
+            editor::editor_close,
+            editor::editor_load,
+            editor::editor_save_draft,
+            editor::editor_discard_draft,
+            editor::editor_export,
         ])
         .build(context)
         .expect("failed to build ScreenX")
@@ -170,4 +194,33 @@ pub fn run() {
                 show_main(app);
             }
         });
+}
+
+#[cfg(any(debug_assertions, feature = "dev-hooks"))]
+fn demo_document(source: &str) -> String {
+    let (width, height) = image::image_dimensions(source).unwrap_or((1470, 956));
+    let w = width as f64;
+    let h = height as f64;
+    let round = |value: f64| value.round() as i64;
+    serde_json::json!({
+        "version": 1,
+        "baseRevision": "demo",
+        "width": width,
+        "height": height,
+        "effects": [
+            { "effect": "blur", "box": { "x": round(w * 0.3), "y": round(h * 0.47), "width": round(w * 0.26), "height": round(h * 0.06) }, "radius": 14 },
+            { "effect": "pixelate", "box": { "x": round(w * 0.33), "y": round(h * 0.28), "width": round(w * 0.28), "height": round(h * 0.05) }, "block": 12 }
+        ],
+        "nodes": [
+            { "id": "demo_rect", "kind": "rect", "box": { "x": round(w * 0.08), "y": round(h * 0.15), "width": round(w * 0.35), "height": round(h * 0.2) }, "rotation": 0, "opacity": 1, "layer": 1,
+              "style": { "stroke": "#ff453a", "fill": null, "strokeWidth": 4, "fontSize": 28 } },
+            { "id": "demo_arrow", "kind": "arrow", "box": { "x": round(w * 0.08), "y": round(h * 0.55), "width": round(w * 0.3), "height": round(h * 0.12) }, "rotation": 0, "opacity": 1, "layer": 1,
+              "points": [0, 0, round(w * 0.3), round(h * 0.12)], "style": { "stroke": "#ffd60a", "fill": null, "strokeWidth": 4, "fontSize": 28 } },
+            { "id": "demo_text", "kind": "text", "box": { "x": round(w * 0.1), "y": round(h * 0.72), "width": round(w * 0.5), "height": 40 }, "rotation": 0, "opacity": 1, "layer": 1,
+              "text": "Annotated in ScreenX", "style": { "stroke": "#64d2ff", "fill": null, "strokeWidth": 3, "fontSize": 30 } },
+            { "id": "demo_step", "kind": "step", "box": { "x": round(w * 0.42), "y": round(h * 0.3), "width": 44, "height": 44 }, "rotation": 0, "opacity": 1, "layer": 2,
+              "number": 1, "style": { "stroke": "#30d158", "fill": null, "strokeWidth": 3, "fontSize": 28 } }
+        ]
+    })
+    .to_string()
 }

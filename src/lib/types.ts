@@ -129,3 +129,30 @@ export const DEFAULT_SETTINGS: Settings = {
   launchAtLogin: false,
   playSound: false,
 };
+
+export interface EditorLoad {
+  id: string;
+  width: number;
+  height: number;
+  imagePath: string;
+  draftJson: string | null;
+  fileName: string;
+}
+
+export interface ExportResult {
+  path: string;
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+  copied: boolean;
+  captureId: string;
+}
+
+export interface EditorExportArgs {
+  captureId: string;
+  document: string;
+  overlayPng: string | null;
+  format: "png" | "jpeg";
+  action: "copy" | "save";
+}

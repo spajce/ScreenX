@@ -19,7 +19,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+screenx-annotate = { path = "../crates/screenx-annotate" }
 screenx-capture = { path = "../crates/screenx-capture" }
 screenx-core = { path = "../crates/screenx-core" }
 screenx-store = { path = "../crates/screenx-store" }

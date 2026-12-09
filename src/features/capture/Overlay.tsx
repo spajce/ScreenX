@@ -108,7 +108,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
     void api.overlayCancel().catch(() => undefined);
   }, []);
 
-  const commit = useCallback(() => {
+  const commit = useCallback((openEditor = false) => {
     if (!frame || !selection || busy) return;
     if (selection.width < MIN_SIZE || selection.height < MIN_SIZE) return;
     setBusy(true);
@@ -116,6 +116,9 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
     const scaleY = frame.height / Math.max(1, frame.monitor.height);
     api
       .overlayCommit(monitorId, toPhysical(selection, scaleX, scaleY))
+      .then((result) => {
+        if (openEditor) void api.editorOpen(result.id).catch(() => undefined);
+      })
       .catch((reason: unknown) => {
         setBusy(false);
         setError(reason instanceof Error ? reason.message : String(reason));
@@ -160,6 +163,11 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
       }
       if (event.key.toLowerCase() === "c") {
         copyColor();
+        return;
+      }
+      if (event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        commit(true);
         return;
       }
       const digit = MODES.find((entry) => entry.key === event.key);
@@ -406,7 +414,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
           <span className="mx-1 h-4 w-px bg-line" />
           <button
             type="button"
-            onClick={commit}
+            onClick={() => commit()}
             disabled={busy || !selection}
             className="rounded-full bg-fg/10 px-2.5 py-1 text-[11px] font-medium text-fg transition-colors hover:bg-fg/15 disabled:opacity-40"
           >

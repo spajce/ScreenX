@@ -175,6 +175,18 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       MOCK_HISTORY.splice(index, 1);
       return undefined as T;
     }
+    case "editor_open":
+    case "editor_close":
+      return undefined as T;
+    case "editor_load":
+    case "editor_save_draft":
+    case "editor_discard_draft":
+    case "editor_export":
+      return fail({
+        code: "EDITOR_UNAVAILABLE",
+        message: "The editor runs in the desktop app.",
+        hint: "Open a capture from history inside ScreenX.",
+      });
     case "capture_status":
       return { hotkeyError: null } as T;
     case "toast_payload":

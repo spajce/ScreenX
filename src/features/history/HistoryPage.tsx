@@ -8,6 +8,7 @@ import {
   Film,
   FileText,
   Image as ImageIcon,
+  Pencil,
   Pin,
   Search,
   Trash2,
@@ -107,6 +108,9 @@ function Row({
       aria-pressed={selected}
       aria-label={`${fileName(item.path)}, ${formatDimensions(item.width, item.height)}`}
       onClick={onSelect}
+      onDoubleClick={() => {
+        if (item.kind === "image") void api.editorOpen(item.id).catch(() => undefined);
+      }}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -152,6 +156,20 @@ function Row({
               : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
           )}
         >
+          {item.kind === "image" ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                void api.editorOpen(item.id).catch(() => undefined);
+              }}
+              aria-label="Annotate capture"
+              title="Annotate"
+            >
+              <Pencil className="size-3.5" />
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="sm"

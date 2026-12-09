@@ -233,3 +233,48 @@ export function sanitizeDocument(doc: EditorDocument): EditorDocument {
   });
   return { ...doc, nodes, effects };
 }
+
+/** Move a node one step to the front within the document order. */
+export function raiseNode(doc: EditorDocument, id: string): EditorDocument {
+  const index = doc.nodes.findIndex((node) => node.id === id);
+  if (index < 0 || index === doc.nodes.length - 1) return doc;
+  const nodes = [...doc.nodes];
+  [nodes[index], nodes[index + 1]] = [nodes[index + 1], nodes[index]];
+  return { ...doc, nodes };
+}
+
+/** Move a node one step to the back within the document order. */
+export function lowerNode(doc: EditorDocument, id: string): EditorDocument {
+  const index = doc.nodes.findIndex((node) => node.id === id);
+  if (index <= 0) return doc;
+  const nodes = [...doc.nodes];
+  [nodes[index], nodes[index - 1]] = [nodes[index - 1], nodes[index]];
+  return { ...doc, nodes };
+}
+
+/** Center a pasted image in the document, never larger than 60% of its width. */
+export function buildImageNode(
+  doc: EditorDocument,
+  path: string,
+  width: number,
+  height: number,
+): EditorNode {
+  const scale = Math.min(1, (doc.width * 0.6) / Math.max(1, width));
+  const boxWidth = Math.max(8, Math.round(width * scale));
+  const boxHeight = Math.max(8, Math.round(height * scale));
+  return {
+    id: newId("node"),
+    kind: "image",
+    box: {
+      x: Math.round((doc.width - boxWidth) / 2),
+      y: Math.round((doc.height - boxHeight) / 2),
+      width: boxWidth,
+      height: boxHeight,
+    },
+    rotation: 0,
+    opacity: 1,
+    layer: 2,
+    style: defaultStyle(),
+    path,
+  };
+}

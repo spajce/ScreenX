@@ -1,8 +1,12 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Rect } from "../../lib/types";
 import type { EditorDocument, EditorEffect, EditorNode } from "./types";
 
 /** Mirrors the Rust effect pass: annotations render at source resolution. */
-export function renderAnnotations(doc: EditorDocument): HTMLCanvasElement {
+export function renderAnnotations(
+  doc: EditorDocument,
+  images: Map<string, HTMLImageElement> = new Map(),
+): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, doc.width);
   canvas.height = Math.max(1, doc.height);
@@ -10,7 +14,7 @@ export function renderAnnotations(doc: EditorDocument): HTMLCanvasElement {
   if (!context) throw new Error("2D canvas is unavailable");
 
   const ordered = [...doc.nodes].sort((a, b) => a.layer - b.layer);
-  for (const node of ordered) drawNode(context, node);
+  for (const node of ordered) drawNode(context, node, images);
   return canvas;
 }
 
@@ -26,11 +30,16 @@ export function arrowHead(x1: number, y1: number, x2: number, y2: number, width:
   };
 }
 
-export function drawNode(context: CanvasRenderingContext2D, node: EditorNode): void {
+export function drawNode(
+  context: CanvasRenderingContext2D,
+  node: EditorNode,
+  images: Map<string, HTMLImageElement> = new Map(),
+): void {
   const { box, style } = node;
   context.save();
   context.globalAlpha = node.opacity;
   context.translate(box.x, box.y);
+  if (node.rotation) context.rotate((node.rotation * Math.PI) / 180);
   context.lineCap = "round";
   context.lineJoin = "round";
   context.strokeStyle = style.stroke ?? "#ff453a";
@@ -38,6 +47,16 @@ export function drawNode(context: CanvasRenderingContext2D, node: EditorNode): v
   context.lineWidth = style.strokeWidth;
 
   switch (node.kind) {
+    case "image": {
+      const image = images.get(node.path);
+      if (image) {
+        context.drawImage(image, 0, 0, box.width, box.height);
+      } else {
+        context.fillStyle = "#2a2a33";
+        context.fillRect(0, 0, box.width, box.height);
+      }
+      break;
+    }
     case "rect":
       if (style.fill) context.fillRect(0, 0, box.width, box.height);
       context.strokeRect(0, 0, box.width, box.height);
@@ -111,6 +130,32 @@ export function drawNode(context: CanvasRenderingContext2D, node: EditorNode): v
     }
   }
   context.restore();
+}
+
+/** Preload every image node so the overlay canvas can draw them synchronously. */
+export async function loadNodeImages(doc: EditorDocument): Promise<Map<string, HTMLImageElement>> {
+  const images = new Map<string, HTMLImageElement>();
+  const sources = new Set(
+    doc.nodes.flatMap((node) => (node.kind === "image" ? [node.path] : [])),
+  );
+  await Promise.all(
+    [...sources].map(
+      (path) =>
+        new Promise<void>((resolve) => {
+          const image = new Image();
+          // Asset-protocol images are cross-origin; without CORS mode the
+          // canvas is tainted and toDataURL() throws "The operation is insecure".
+          image.crossOrigin = "anonymous";
+          image.onload = () => {
+            images.set(path, image);
+            resolve();
+          };
+          image.onerror = () => resolve();
+          image.src = convertFileSrc(path);
+        }),
+    ),
+  );
+  return images;
 }
 
 function wrapText(context: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -210,6 +255,26 @@ export function composeBasePreview(
       if (!box) continue;
       const block = Math.max(2, Math.round(effect.block));
       pixelateInto(context, canvas, box, block);
+    } else if (effect.effect === "magnifier") {
+      const box = clipBox(effect.box, canvas.width, canvas.height);
+      if (!box) continue;
+      const zoom = Math.min(8, Math.max(1.2, effect.zoom));
+      const sourceWidth = box.width / zoom;
+      const sourceHeight = box.height / zoom;
+      context.save();
+      context.imageSmoothingEnabled = true;
+      context.drawImage(
+        canvas,
+        box.x + (box.width - sourceWidth) / 2,
+        box.y + (box.height - sourceHeight) / 2,
+        sourceWidth,
+        sourceHeight,
+        box.x,
+        box.y,
+        box.width,
+        box.height,
+      );
+      context.restore();
     } else if (effect.effect === "highlight") {
       context.save();
       context.globalAlpha = 0.45;

@@ -9,10 +9,12 @@ import type {
   EditorExportArgs,
   EditorLoad,
   ExportResult,
+  ImportedImage,
   FramePayload,
   HistoryQuery,
   MonitorInfo,
   OverlayMode,
+  PinPayload,
   Rect,
   Settings,
   ToastPayload,
@@ -119,8 +121,8 @@ export const api = {
   beginCapture: (mode: OverlayMode) => call<void>("begin_capture", { mode }),
   overlayFrame: (monitorId: number) => call<FramePayload>("overlay_frame", { monitorId }),
   overlayWindows: (monitorId: number) => call<WindowPayload[]>("overlay_windows", { monitorId }),
-  overlayCommit: (monitorId: number, rect: Rect) =>
-    call<CommitResult>("overlay_commit", { monitorId, rect }),
+  overlayCommit: (monitorId: number, rect: Rect, intent: "editor" | "pin" | null = null) =>
+    call<CommitResult>("overlay_commit", { monitorId, rect, intent }),
   overlayCancel: () => call<void>("overlay_cancel"),
   overlayColor: (monitorId: number, x: number, y: number) =>
     call<string>("overlay_color", { monitorId, x, y }),
@@ -135,4 +137,10 @@ export const api = {
     call<void>("editor_save_draft", { captureId, document }),
   editorDiscardDraft: (captureId: string) => call<void>("editor_discard_draft", { captureId }),
   editorExport: (args: EditorExportArgs) => call<ExportResult>("editor_export", { ...args }),
+  editorImportImage: (path: string) => call<ImportedImage>("editor_import_image", { path }),
+  pinPayload: (captureId: string) => call<PinPayload>("pin_payload", { captureId }),
+  pinCapture: (captureId: string) => call<PinPayload>("pin_capture", { captureId }),
+  pinClose: (captureId: string) => call<void>("pin_close", { captureId }),
+  pinZoom: (captureId: string, factor: number) => call<void>("pin_zoom", { captureId, factor }),
+  pinCopy: (captureId: string) => call<void>("pin_copy", { captureId }),
 };

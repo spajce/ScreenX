@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   addEffect,
+  buildImageNode,
   buildNode,
   buildPenNode,
   cropBox,
   defaultStyle,
   emptyDocument,
   nextStep,
+  lowerNode,
   normalizeRect,
   outputSize,
+  raiseNode,
   setCrop,
 } from "./doc";
 
@@ -71,6 +74,24 @@ describe("editor document helpers", () => {
 
   it("counts the next step number", () => {
     expect(nextStep(doc)).toBe(1);
+  });
+
+  it("centers a pasted image within 60% of the document width", () => {
+    const image = buildImageNode(doc, "/cache/import.png", 2400, 600);
+    expect(image.kind).toBe("image");
+    expect(image.box.width).toBe(Math.round(doc.width * 0.6));
+    expect(image.box.x).toBe(Math.round((doc.width - image.box.width) / 2));
+  });
+
+  it("raises and lowers nodes without reordering the rest", () => {
+    const first = buildNode("rect", { start: { x: 0, y: 0 }, end: { x: 10, y: 10 }, square: false }, doc, defaultStyle())!;
+    const second = { ...buildNode("ellipse", { start: { x: 20, y: 20 }, end: { x: 40, y: 40 }, square: false }, doc, defaultStyle())! };
+    const withTwo = { ...doc, nodes: [first, second] };
+    const raised = raiseNode(withTwo, first.id);
+    expect(raised.nodes.map((node) => node.id)).toEqual([second.id, first.id]);
+    const lowered = lowerNode(raised, first.id);
+    expect(lowered.nodes.map((node) => node.id)).toEqual([first.id, second.id]);
+    expect(lowerNode(withTwo, first.id).nodes.map((node) => node.id)).toEqual([first.id, second.id]);
   });
 });
 

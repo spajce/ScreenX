@@ -18,6 +18,7 @@ use crate::image::CanvasImage;
 pub enum ExportFormat {
     Png,
     Jpeg,
+    Webp,
 }
 
 #[derive(Debug, Clone)]
@@ -61,6 +62,7 @@ pub fn export_image(
             Effect::Pixelate { box_rect, block } => pixelate(&mut image, *box_rect, *block),
             Effect::Highlight { box_rect, color } => apply_highlight(&mut image, *box_rect, color),
             Effect::Spotlight { box_rect, dim } => apply_spotlight(&mut image, *box_rect, *dim),
+            Effect::Magnifier { box_rect, zoom } => magnify(&mut image, *box_rect, *zoom),
             // Crop is applied at the end; it is not a pixel effect.
             Effect::Crop { .. } => {}
         }
@@ -80,6 +82,49 @@ pub fn export_image(
         bytes,
         format,
     })
+}
+
+/// Scales the region around a point up into a box: a loupe baked into export.
+fn magnify(image: &mut CanvasImage, rect: Rect, zoom: f32) {
+    let Some(region) = region(rect, image) else {
+        return;
+    };
+    let zoom = zoom.clamp(1.2, 8.0);
+    let source_width = (region.width as f32 / zoom).max(1.0);
+    let source_height = (region.height as f32 / zoom).max(1.0);
+    let origin_x = region.x as f32 + (region.width as f32 - source_width) / 2.0;
+    let origin_y = region.y as f32 + (region.height as f32 - source_height) / 2.0;
+    let step_x = source_width / region.width as f32;
+    let step_y = source_height / region.height as f32;
+    let source = image.clone();
+    for y in 0..region.height {
+        for x in 0..region.width {
+            let sample_x = origin_x + x as f32 * step_x;
+            let sample_y = origin_y + y as f32 * step_y;
+            let pixel = bilinear(&source, sample_x, sample_y);
+            image.set_pixel(region.x as u32 + x, region.y as u32 + y, pixel);
+        }
+    }
+}
+
+fn bilinear(image: &CanvasImage, x: f32, y: f32) -> [u8; 4] {
+    let x = x.clamp(0.0, image.width.saturating_sub(1) as f32);
+    let y = y.clamp(0.0, image.height.saturating_sub(1) as f32);
+    let x0 = x.floor() as u32;
+    let y0 = y.floor() as u32;
+    let x1 = (x0 + 1).min(image.width.saturating_sub(1));
+    let y1 = (y0 + 1).min(image.height.saturating_sub(1));
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    let mut out = [0u8; 4];
+    for (channel, value) in out.iter_mut().enumerate() {
+        let top = image.pixel(x0, y0).unwrap()[channel] as f32 * (1.0 - fx)
+            + image.pixel(x1, y0).unwrap()[channel] as f32 * fx;
+        let bottom = image.pixel(x0, y1).unwrap()[channel] as f32 * (1.0 - fx)
+            + image.pixel(x1, y1).unwrap()[channel] as f32 * fx;
+        *value = clamp_u8(top * (1.0 - fy) + bottom * fy);
+    }
+    out
 }
 
 fn crop_rect(document: &Document) -> Option<Rect> {
@@ -329,6 +374,17 @@ fn encode(image: &CanvasImage, format: ExportFormat) -> screenx_core::Result<Vec
                 )
                 .map_err(|error| ScreenxError::Other(format!("png encode: {error}")))?;
         }
+        ExportFormat::Webp => {
+            use image::ImageEncoder;
+            image::codecs::webp::WebPEncoder::new_lossless(Cursor::new(&mut bytes))
+                .write_image(
+                    &image.rgba,
+                    image.width,
+                    image.height,
+                    ExtendedColorType::Rgba8,
+                )
+                .map_err(|error| ScreenxError::Other(format!("webp encode: {error}")))?;
+        }
         ExportFormat::Jpeg => {
             let mut flattened = image.clone();
             for pixel in flattened.rgba.as_chunks_mut::<4>().0 {
@@ -486,6 +542,36 @@ mod tests {
         let document = Document::new(16, 16, "rev");
         let output = export_image(&base, &document, None, ExportFormat::Jpeg).expect("export");
         assert_eq!(&output.bytes[..2], [0xff, 0xd8]);
+    }
+
+    #[test]
+    fn magnifier_scales_the_center_of_its_box() {
+        let mut base = CanvasImage::filled(16, 16, [0, 0, 0, 255]);
+        for y in 7..9 {
+            for x in 7..9 {
+                base.set_pixel(x, y, [255, 255, 255, 255]);
+            }
+        }
+        let mut document = Document::new(16, 16, "rev");
+        document.effects.push(Effect::Magnifier {
+            box_rect: Rect::new(4, 4, 8, 8),
+            zoom: 2.0,
+        });
+        let output = export_image(&base, &document, None, ExportFormat::Png).expect("export");
+        let white = (4..12)
+            .flat_map(|y| (4..12).map(move |x| (x, y)))
+            .filter(|&(x, y)| output.image.pixel(x, y).unwrap() == [255, 255, 255, 255])
+            .count();
+        assert!(white >= 4, "expected the magnified dots, found {white}");
+    }
+
+    #[test]
+    fn webp_export_is_a_riff_container() {
+        let base = noise(16, 16);
+        let document = Document::new(16, 16, "rev");
+        let output = export_image(&base, &document, None, ExportFormat::Webp).expect("export");
+        assert_eq!(&output.bytes[..4], b"RIFF");
+        assert_eq!(&output.bytes[8..12], b"WEBP");
     }
 
     #[test]

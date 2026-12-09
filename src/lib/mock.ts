@@ -187,6 +187,15 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         message: "The editor runs in the desktop app.",
         hint: "Open a capture from history inside ScreenX.",
       });
+    case "pin_payload":
+    case "pin_capture":
+    case "pin_close":
+    case "pin_zoom":
+    case "pin_copy":
+      return fail({
+        code: "PIN_UNAVAILABLE",
+        message: "Pinned windows run in the desktop app.",
+      });
     case "capture_status":
       return { hotkeyError: null } as T;
     case "toast_payload":

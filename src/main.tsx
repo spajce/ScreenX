@@ -10,8 +10,12 @@ const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
 const monitorParam = params.get("overlay");
 const toast = params.has("toast");
 const editorId = params.get("editor");
+const pinId = params.get("pin");
 const EditorPage = lazy(() =>
   import("./features/editor/EditorPage").then((module) => ({ default: module.EditorPage })),
+);
+const PinPage = lazy(() =>
+  import("./features/pin/PinPage").then((module) => ({ default: module.PinPage })),
 );
 const mode = (params.get("mode") ?? "region") as OverlayMode;
 const monitorId = monitorParam ? Number(monitorParam) : null;
@@ -19,9 +23,9 @@ const monitorId = monitorParam ? Number(monitorParam) : null;
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root");
 
-if (monitorId !== null || toast || editorId) {
+if (monitorId !== null || toast || editorId || pinId) {
   document.documentElement.classList.add("dark");
-  document.body.dataset.surface = toast ? "toast" : editorId ? "editor" : "overlay";
+  document.body.dataset.surface = toast ? "toast" : editorId ? "editor" : pinId ? "pin" : "overlay";
 }
 
 createRoot(container).render(
@@ -29,6 +33,10 @@ createRoot(container).render(
     {editorId ? (
       <Suspense fallback={null}>
         <EditorPage captureId={editorId} />
+      </Suspense>
+    ) : pinId ? (
+      <Suspense fallback={null}>
+        <PinPage captureId={pinId} />
       </Suspense>
     ) : monitorId !== null ? (
       <Overlay monitorId={monitorId} initialMode={mode} />

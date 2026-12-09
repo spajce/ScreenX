@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Main window: invoke the app's own commands only.",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "App windows: invoke the app's own commands and the file picker.",
+  "windows": ["main", "editor"],
+  "permissions": ["core:default", "dialog:default"]
 }

@@ -139,6 +139,20 @@ export interface EditorLoad {
   fileName: string;
 }
 
+export interface PinPayload {
+  id: string;
+  imagePath: string;
+  fileName: string;
+  logicalWidth: number;
+  logicalHeight: number;
+}
+
+export interface ImportedImage {
+  path: string;
+  width: number;
+  height: number;
+}
+
 export interface ExportResult {
   path: string;
   fileName: string;
@@ -153,6 +167,6 @@ export interface EditorExportArgs {
   captureId: string;
   document: string;
   overlayPng: string | null;
-  format: "png" | "jpeg";
+  format: "png" | "jpeg" | "webp";
   action: "copy" | "save";
 }

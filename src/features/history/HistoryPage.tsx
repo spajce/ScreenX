@@ -170,6 +170,20 @@ function Row({
               <Pencil className="size-3.5" />
             </Button>
           ) : null}
+          {item.kind === "image" ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                void api.pinCapture(item.id).catch(() => undefined);
+              }}
+              aria-label="Pin capture"
+              title="Pin"
+            >
+              <Pin className="size-3.5" />
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="sm"

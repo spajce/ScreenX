@@ -1,5 +1,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpRight,
   Circle,
   Copy,
@@ -7,9 +9,11 @@ import {
   Download,
   Grid3x3,
   Highlighter,
+  ImagePlus,
   MousePointer2,
   Pencil,
   Redo2,
+  Search,
   Square,
   Trash2,
   Type,
@@ -22,11 +26,15 @@ import { AppError, api, inTauri } from "../../lib/bridge";
 import type { Rect } from "../../lib/types";
 import { CanvasStage, type CanvasStageHandle } from "./CanvasStage";
 import {
+  addNode,
+  buildImageNode,
   cropBox,
   defaultStyle,
   emptyDocument,
+  lowerNode,
   MAX_STEPS,
   outputSize,
+  raiseNode,
   removeEffect,
   removeNode,
   sanitizeDocument,
@@ -34,7 +42,7 @@ import {
   updateEffect,
   updateNode,
 } from "./doc";
-import { renderAnnotations } from "./render";
+import { loadNodeImages, renderAnnotations } from "./render";
 import {
   STYLE_COLORS,
   TOOL_KEYS,
@@ -59,6 +67,7 @@ const TOOLS: Array<{ tool: EditorTool; label: string; key: string; icon: React.R
   { tool: "step", label: "Step number", key: "N", icon: <span className="text-[11px] font-semibold">1·2</span> },
   { tool: "blur", label: "Blur", key: "B", icon: <Waves size={17} /> },
   { tool: "pixelate", label: "Pixelate", key: "X", icon: <Grid3x3 size={17} /> },
+  { tool: "magnifier", label: "Magnifier", key: "M", icon: <Search size={17} /> },
   { tool: "crop", label: "Crop", key: "C", icon: <Crop size={17} /> },
 ];
 
@@ -76,6 +85,11 @@ export function EditorPage({ captureId }: { captureId: string }) {
   const [zoom, setZoom] = useState(1);
   const [busy, setBusy] = useState<ExportAction | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [format, setFormat] = useState<"png" | "jpeg" | "webp">(() => {
+    const match = window.location.hash.match(/format=(png|jpeg|webp)/);
+    return (match?.[1] as "png" | "jpeg" | "webp" | undefined) ?? "png";
+  });
+  const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const stageRef = useRef<CanvasStageHandle>(null);
   const docRef = useRef<EditorDocument | null>(null);
@@ -84,6 +98,17 @@ export function EditorPage({ captureId }: { captureId: string }) {
   useEffect(() => {
     docRef.current = doc;
   }, [doc]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!doc) return;
+    void loadNodeImages(doc).then((loaded) => {
+      if (!cancelled) setImages(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [doc?.nodes, doc]);
 
   useEffect(() => {
     document.documentElement.classList.add("dark");
@@ -168,12 +193,12 @@ export function EditorPage({ captureId }: { captureId: string }) {
       setError(null);
       try {
         const clean = sanitizeDocument(current);
-        const overlay = renderAnnotations(clean).toDataURL("image/png");
+        const overlay = renderAnnotations(clean, await loadNodeImages(clean)).toDataURL("image/png");
         const result = await api.editorExport({
           captureId,
           document: JSON.stringify(clean),
           overlayPng: overlay,
-          format: "png",
+          format,
           action,
         });
         setStatus(action === "copy" ? "Copied to clipboard" : `Saved ${result.fileName}`);
@@ -186,8 +211,28 @@ export function EditorPage({ captureId }: { captureId: string }) {
         setBusy(null);
       }
     },
-    [captureId, load],
+    [captureId, format, load],
   );
+
+  const insertImage = useCallback(async () => {
+    if (!doc || !inTauri()) return;
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const path = await open({
+        multiple: false,
+        directory: false,
+        filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
+      });
+      if (typeof path !== "string") return;
+      const imported = await api.editorImportImage(path);
+      const node = buildImageNode(doc, imported.path, imported.width, imported.height);
+      apply(addNode(doc, node));
+      setSelectedId(node.id);
+    } catch (err) {
+      const failure = err as AppError;
+      setError(failure.message ?? "Could not insert that image.");
+    }
+  }, [apply, doc]);
 
   // Dev demo: the window hash can request one automatic copy export.
   useEffect(() => {
@@ -250,6 +295,12 @@ export function EditorPage({ captureId }: { captureId: string }) {
       if (event.key === "+" || event.key === "=") stageRef.current?.zoomBy(1.15);
       if (event.key === "-") stageRef.current?.zoomBy(1 / 1.15);
 
+      if (event.key.toLowerCase() === "i") {
+        event.preventDefault();
+        void insertImage();
+        return;
+      }
+
       const nextTool = TOOL_KEYS[event.key.toLowerCase()];
       if (nextTool) {
         setTool(nextTool);
@@ -258,7 +309,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [apply, pendingCrop, redo, runExport, selectedId, undo]);
+  }, [apply, format, insertImage, pendingCrop, redo, runExport, selectedId, undo]);
 
   const setNode = (patch: Partial<EditorNode>) => {
     if (!doc || !selected) return;
@@ -324,6 +375,16 @@ export function EditorPage({ captureId }: { captureId: string }) {
             <span className="text-[13px]">+</span>
           </IconButton>
           <div className="mx-1 h-5 w-px bg-line" />
+          <select
+            value={format}
+            onChange={(event) => setFormat(event.target.value as "png" | "jpeg" | "webp")}
+            aria-label="Export format"
+            className="h-7 rounded-lg bg-raised px-2 text-[11.5px] text-fg ring-1 ring-line outline-none focus:ring-accent"
+          >
+            <option value="png">PNG</option>
+            <option value="jpeg">JPEG</option>
+            <option value="webp">WebP</option>
+          </select>
           <button
             type="button"
             onClick={() => void runExport("copy")}
@@ -365,6 +426,16 @@ export function EditorPage({ captureId }: { captureId: string }) {
               {item.icon}
             </button>
           ))}
+          <div className="my-1 h-px w-6 bg-line" />
+          <button
+            type="button"
+            onClick={() => void insertImage()}
+            title="Insert image (I)"
+            aria-label="Insert image (I)"
+            className="grid size-9 place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-fg"
+          >
+            <ImagePlus size={17} />
+          </button>
         </nav>
 
         <CanvasStage
@@ -374,6 +445,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
           style={style}
           selectedId={selectedId}
           image={image}
+          images={images}
           pendingCrop={pendingCrop}
           onPendingCrop={setPendingCrop}
           onSelect={setSelectedId}
@@ -412,6 +484,9 @@ export function EditorPage({ captureId }: { captureId: string }) {
                 onChangeStyle={patchStyle}
                 onChangeText={(text) => setNode({ text } as Partial<EditorNode>)}
                 onChangeNumber={(number) => setNode({ number } as Partial<EditorNode>)}
+                onChangeRotation={(rotation) => setNode({ rotation })}
+                onRaise={() => apply(raiseNode(doc, selected.id))}
+                onLower={() => apply(lowerNode(doc, selected.id))}
                 onDelete={() => {
                   apply(removeNode(doc, selected.id));
                   setSelectedId(null);
@@ -422,7 +497,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
                 <p className="text-[11px] font-medium uppercase tracking-wide text-subtle">Effects</p>
                 {doc.effects.length === 0 ? (
                   <p className="mt-2 text-[12px] leading-relaxed text-muted">
-                    Pick <span className="text-fg">Blur</span> or <span className="text-fg">Pixelate</span> and drag over the area to hide. Preview is approximate; export is pixel-accurate.
+                    Pick <span className="text-fg">Blur</span> or <span className="text-fg">Pixelate</span> and drag over the area to hide, or <span className="text-fg">Magnifier</span> to zoom a detail. Preview is approximate; export is pixel-accurate.
                   </p>
                 ) : (
                   <ul className="mt-2 space-y-2">
@@ -444,6 +519,15 @@ export function EditorPage({ captureId }: { captureId: string }) {
                         ) : null}
                         {effect.effect === "pixelate" ? (
                           <RangeRow label="Block" value={effect.block} min={2} max={48} onChange={(block) => apply(updateEffect(doc, index, { ...effect, block }))} />
+                        ) : null}
+                        {effect.effect === "magnifier" ? (
+                          <RangeRow
+                            label="Zoom"
+                            value={Math.round(effect.zoom * 10) / 10}
+                            min={1.2}
+                            max={8}
+                            onChange={(zoom) => apply(updateEffect(doc, index, { ...effect, zoom }))}
+                          />
                         ) : null}
                         {effect.effect === "crop" ? (
                           <p className="mt-1 text-[11px] text-muted">
@@ -514,11 +598,13 @@ function RangeRow({
   min,
   max,
   onChange,
+  unit = "",
 }: {
   label: string;
   value: number;
   min: number;
   max: number;
+  unit?: string;
   onChange: (value: number) => void;
 }) {
   return (
@@ -532,7 +618,10 @@ function RangeRow({
         onChange={(event) => onChange(Number(event.target.value))}
         className="h-1 flex-1 accent-accent"
       />
-      <span className="w-6 text-right tabular-nums text-fg">{value}</span>
+      <span className="w-8 text-right tabular-nums text-fg">
+        {value}
+        {unit}
+      </span>
     </label>
   );
 }
@@ -542,12 +631,18 @@ function NodeInspector({
   onChangeStyle,
   onChangeText,
   onChangeNumber,
+  onChangeRotation,
+  onRaise,
+  onLower,
   onDelete,
 }: {
   node: EditorNode;
   onChangeStyle: (patch: Partial<EditorStyle>) => void;
   onChangeText: (text: string) => void;
   onChangeNumber: (number: number) => void;
+  onChangeRotation: (rotation: number) => void;
+  onRaise: () => void;
+  onLower: () => void;
   onDelete: () => void;
 }) {
   const color = node.style.stroke ?? "#ff453a";
@@ -555,10 +650,27 @@ function NodeInspector({
     <div>
       <div className="flex items-center justify-between">
         <p className="text-[11px] font-medium uppercase tracking-wide text-subtle">{node.kind}</p>
-        <button type="button" onClick={onDelete} className="text-subtle hover:text-danger" aria-label="Delete annotation">
-          <Trash2 size={14} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={onRaise} className="text-subtle hover:text-fg" aria-label="Bring forward" title="Bring forward (])">
+            <ArrowUp size={14} />
+          </button>
+          <button type="button" onClick={onLower} className="text-subtle hover:text-fg" aria-label="Send backward" title="Send backward ([)">
+            <ArrowDown size={14} />
+          </button>
+          <button type="button" onClick={onDelete} className="text-subtle hover:text-danger" aria-label="Delete annotation">
+            <Trash2 size={14} />
+          </button>
+        </div>
       </div>
+
+      <RangeRow
+        label="Rotate"
+        value={node.rotation}
+        min={0}
+        max={359}
+        unit="°"
+        onChange={(rotation) => onChangeRotation(Math.round(rotation))}
+      />
 
       <p className="mt-3 text-[11px] text-muted">Color</p>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

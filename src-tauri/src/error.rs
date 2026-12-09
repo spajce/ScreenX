@@ -16,6 +16,10 @@ impl AppError {
         Self::new("UNKNOWN", message, None)
     }
 
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new("NOT_FOUND", message, None)
+    }
+
     pub fn new(code: impl Into<String>, message: impl Into<String>, hint: Option<&str>) -> Self {
         Self {
             code: code.into(),

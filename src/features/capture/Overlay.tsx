@@ -108,17 +108,14 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
     void api.overlayCancel().catch(() => undefined);
   }, []);
 
-  const commit = useCallback((openEditor = false) => {
+  const commit = useCallback((intent: "editor" | "pin" | null = null) => {
     if (!frame || !selection || busy) return;
     if (selection.width < MIN_SIZE || selection.height < MIN_SIZE) return;
     setBusy(true);
     const scaleX = frame.width / Math.max(1, frame.monitor.width);
     const scaleY = frame.height / Math.max(1, frame.monitor.height);
     api
-      .overlayCommit(monitorId, toPhysical(selection, scaleX, scaleY))
-      .then((result) => {
-        if (openEditor) void api.editorOpen(result.id).catch(() => undefined);
-      })
+      .overlayCommit(monitorId, toPhysical(selection, scaleX, scaleY), intent)
       .catch((reason: unknown) => {
         setBusy(false);
         setError(reason instanceof Error ? reason.message : String(reason));
@@ -167,7 +164,12 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
       }
       if (event.key.toLowerCase() === "a") {
         event.preventDefault();
-        commit(true);
+        commit("editor");
+        return;
+      }
+      if (event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        commit("pin");
         return;
       }
       const digit = MODES.find((entry) => entry.key === event.key);

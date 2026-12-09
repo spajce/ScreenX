@@ -32,6 +32,14 @@ pub struct EditorLoad {
     pub file_name: String,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedImage {
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportResult {
@@ -69,6 +77,9 @@ pub(crate) fn open_window(app: &AppHandle, capture_id: &str) -> Result<(), AppEr
     {
         if std::env::var_os("SCREENX_EDITOR_DEMO").is_some() {
             route.push_str("&demo=1");
+        }
+        if let Ok(format) = std::env::var("SCREENX_EDITOR_FORMAT") {
+            route.push_str(&format!("&format={format}"));
         }
         if let Ok(action) = std::env::var("SCREENX_EDITOR_EXPORT") {
             route.push_str(if action == "save" {
@@ -171,6 +182,34 @@ pub fn editor_save_draft(
 }
 
 #[tauri::command]
+pub fn editor_import_image(app: AppHandle, path: String) -> Result<ImportedImage, AppError> {
+    let image = image::open(&path)
+        .map_err(|error| AppError::other(format!("Could not read that image: {error}")))?
+        .to_rgba8();
+    let (width, height) = image.dimensions();
+    let directory = app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| AppError::other(format!("No cache directory: {error}")))?
+        .join("editor")
+        .join("imports");
+    std::fs::create_dir_all(&directory).map_err(|error| AppError::other(error.to_string()))?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    let staged = directory.join(format!("{stamp}.png"));
+    image
+        .save_with_format(&staged, image::ImageFormat::Png)
+        .map_err(|error| AppError::other(error.to_string()))?;
+    Ok(ImportedImage {
+        path: staged.to_string_lossy().into_owned(),
+        width,
+        height,
+    })
+}
+
+#[tauri::command]
 pub fn editor_discard_draft(app: AppHandle, capture_id: String) -> Result<(), AppError> {
     let path = draft_path(&app, &capture_id);
     match std::fs::remove_file(path) {
@@ -207,6 +246,7 @@ pub async fn editor_export(
     let extension = match format {
         ExportFormat::Png => "png",
         ExportFormat::Jpeg => "jpg",
+        ExportFormat::Webp => "webp",
     };
     let directory = save_directory(&app, &settings);
     std::fs::create_dir_all(&directory).map_err(|error| AppError::other(error.to_string()))?;

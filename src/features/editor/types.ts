@@ -60,7 +60,14 @@ export interface StepNode extends NodeBase {
   style: EditorStyle;
 }
 
+export interface ImageNode extends NodeBase {
+  kind: "image";
+  path: string;
+  style: EditorStyle;
+}
+
 export type EditorNode =
+  | ImageNode
   | RectNode
   | EllipseNode
   | LineNode
@@ -76,6 +83,7 @@ export type EditorEffect =
   | { effect: "pixelate"; box: Rect; block: number }
   | { effect: "highlight"; box: Rect; color: string }
   | { effect: "spotlight"; box: Rect; dim: number }
+  | { effect: "magnifier"; box: Rect; zoom: number }
   | { effect: "crop"; box: Rect }
   | { effect: "background"; mode: BackgroundMode; color: string };
 
@@ -100,6 +108,7 @@ export type EditorTool =
   | "step"
   | "blur"
   | "pixelate"
+  | "magnifier"
   | "crop";
 
 export const TOOL_KEYS: Record<string, EditorTool> = {
@@ -114,9 +123,10 @@ export const TOOL_KEYS: Record<string, EditorTool> = {
   n: "step",
   b: "blur",
   x: "pixelate",
+  m: "magnifier",
   c: "crop",
 };
 
 export const STYLE_COLORS = ["#ff453a", "#ffd60a", "#30d158", "#64d2ff", "#0a84ff", "#ffffff"];
 
-export type { EditorLoad, EditorExportArgs, ExportResult } from "../../lib/types";
+export type { EditorLoad, EditorExportArgs, ExportResult, ImportedImage } from "../../lib/types";

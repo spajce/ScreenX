@@ -635,14 +635,23 @@ pub async fn overlay_windows(
     .map_err(AppError::from)
 }
 
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CaptureIntent {
+    Editor,
+    Pin,
+}
+
 #[tauri::command]
 pub async fn overlay_commit(
     app: AppHandle,
     monitor_id: u32,
     rect: PhysicalRect,
+    intent: Option<CaptureIntent>,
 ) -> Result<CommitResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         overlay::close(&app);
+        let app_for_intent = app.clone();
         let state = app.state::<AppState>();
         let session = state
             .capture
@@ -667,7 +676,24 @@ pub async fn overlay_commit(
             None => Err(ScreenxError::MonitorNotFound(monitor_id)),
         };
         let _ = std::fs::remove_dir_all(&directory);
-        result.map_err(AppError::from)
+        let committed = result.map_err(AppError::from)?;
+        if let Some(intent) = intent {
+            let capture_id = committed.id.clone();
+            let main_app = app_for_intent.clone();
+            let _ = app_for_intent.run_on_main_thread(move || match intent {
+                CaptureIntent::Editor => {
+                    if let Err(error) = crate::editor::open_window(&main_app, &capture_id) {
+                        tracing::warn!("could not open the editor: {error}");
+                    }
+                }
+                CaptureIntent::Pin => {
+                    if let Err(error) = crate::pin::open_pin(&main_app, &capture_id) {
+                        tracing::warn!("could not open the pin: {error}");
+                    }
+                }
+            });
+        }
+        Ok(committed)
     })
     .await
     .map_err(|error| AppError::new("CAPTURE_FAILED", format!("commit failed: {error}"), None))?

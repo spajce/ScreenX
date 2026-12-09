@@ -18,6 +18,7 @@ interface CanvasStageProps {
   style: EditorStyle;
   selectedId: string | null;
   image: HTMLImageElement | null;
+  images?: Map<string, HTMLImageElement>;
   pendingCrop: RectShape | null;
   onPendingCrop: (rect: RectShape | null) => void;
   onSelect: (id: string | null) => void;
@@ -41,6 +42,7 @@ export function CanvasStage({
   style,
   selectedId,
   image,
+  images = new Map(),
   pendingCrop,
   onPendingCrop,
   onSelect,
@@ -224,7 +226,7 @@ export function CanvasStage({
       return;
     }
 
-    if (tool === "blur" || tool === "pixelate") {
+    if (tool === "blur" || tool === "pixelate" || tool === "magnifier") {
       const box = normalizeRect(
         { x: draw.start.x, y: draw.start.y, width: draw.current.x - draw.start.x, height: draw.current.y - draw.start.y },
         doc.width,
@@ -232,7 +234,11 @@ export function CanvasStage({
       );
       if (box.width >= 4 && box.height >= 4) {
         const effect: EditorEffect =
-          tool === "blur" ? { effect: "blur", box, radius: 16 } : { effect: "pixelate", box, block: 12 };
+          tool === "blur"
+            ? { effect: "blur", box, radius: 16 }
+            : tool === "pixelate"
+              ? { effect: "pixelate", box, block: 12 }
+              : { effect: "magnifier", box, zoom: 2 };
         onChange({ ...doc, effects: [...doc.effects, effect] });
       }
       setDraw(null);
@@ -330,8 +336,9 @@ export function CanvasStage({
                 register={registerNode(node.id)}
                 onSelect={() => onSelect(node.id)}
                 onMove={(x, y) => onChange(updateNode(doc, node.id, { box: { ...node.box, x, y } }))}
-                onTransform={(width, height) =>
-                  onChange(updateNode(doc, node.id, { box: { ...node.box, width, height } }))
+                image={node.kind === "image" ? images.get(node.path) : undefined}
+                onTransform={(width, height, rotation) =>
+                  onChange(updateNode(doc, node.id, { box: { ...node.box, width, height }, rotation }))
                 }
               />
             ))}
@@ -355,7 +362,7 @@ export function CanvasStage({
 
             <Transformer
               ref={transformerRef}
-              rotateEnabled={false}
+              rotateEnabled
               borderStroke="#4c8dff"
               anchorStroke="#4c8dff"
               anchorFill="#0b0b0e"
@@ -368,8 +375,14 @@ export function CanvasStage({
                 if (!group || !node) return;
                 const width = Math.max(8, Math.round(node.box.width * group.scaleX()));
                 const height = Math.max(8, Math.round(node.box.height * group.scaleY()));
+                const rotation = Math.round(((group.rotation() % 360) + 360) % 360);
                 group.scale({ x: 1, y: 1 });
-                onChange(updateNode(doc, node.id, { box: { ...node.box, x: Math.round(group.x()), y: Math.round(group.y()), width, height } }));
+                onChange(
+                  updateNode(doc, node.id, {
+                    box: { ...node.box, x: Math.round(group.x()), y: Math.round(group.y()), width, height },
+                    rotation,
+                  }),
+                );
               }}
             />
           </Group>
@@ -388,6 +401,7 @@ function NodeView({
   onSelect,
   onMove,
   onTransform,
+  image,
 }: {
   node: EditorNode;
   selected: boolean;
@@ -395,7 +409,8 @@ function NodeView({
   register: (group: Konva.Group | null) => void;
   onSelect: () => void;
   onMove: (x: number, y: number) => void;
-  onTransform: (width: number, height: number) => void;
+  onTransform: (width: number, height: number, rotation: number) => void;
+  image?: HTMLImageElement;
 }) {
   const { box, style } = node;
   return (
@@ -411,12 +426,23 @@ function NodeView({
       onDragEnd={(event) => onMove(Math.round(event.target.x()), Math.round(event.target.y()))}
       onTransformEnd={(event) => {
         const group = event.target;
-        onTransform(Math.max(8, Math.round(box.width * group.scaleX())), Math.max(8, Math.round(box.height * group.scaleY())));
+        onTransform(
+          Math.max(8, Math.round(box.width * group.scaleX())),
+          Math.max(8, Math.round(box.height * group.scaleY())),
+          Math.round(((group.rotation() % 360) + 360) % 360),
+        );
         group.scale({ x: 1, y: 1 });
       }}
     >
       {selected ? (
         <Rect x={-2} y={-2} width={box.width + 4} height={box.height + 4} stroke="#4c8dff" strokeWidth={1} dash={[4, 4]} listening={false} />
+      ) : null}
+      {node.kind === "image" ? (
+        image ? (
+          <KonvaImage image={image} width={box.width} height={box.height} />
+        ) : (
+          <Rect width={box.width} height={box.height} fill="#2a2a33" cornerRadius={4} />
+        )
       ) : null}
       {node.kind === "rect" ? (
         <Rect width={box.width} height={box.height} stroke={style.stroke ?? "#ff453a"} fill={style.fill ?? undefined} strokeWidth={style.strokeWidth} />

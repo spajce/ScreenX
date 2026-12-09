@@ -58,6 +58,12 @@ pub enum NodeKind {
         style: Style,
         number: u32,
     },
+    /// A pasted image. Rasterized by the webview overlay, so the Rust model
+    /// only carries its geometry and the staged asset path.
+    Image {
+        style: Style,
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -110,6 +116,11 @@ pub enum Effect {
         #[serde(rename = "box")]
         box_rect: Rect,
         dim: f32,
+    },
+    Magnifier {
+        #[serde(rename = "box")]
+        box_rect: Rect,
+        zoom: f32,
     },
     Crop {
         #[serde(rename = "box")]
@@ -217,6 +228,7 @@ fn validate_effect(effect: &Effect, width: u32, height: u32) -> screenx_core::Re
         Effect::Pixelate { box_rect, .. } => (*box_rect, "pixelate"),
         Effect::Highlight { box_rect, .. } => (*box_rect, "highlight"),
         Effect::Spotlight { box_rect, .. } => (*box_rect, "spotlight"),
+        Effect::Magnifier { box_rect, .. } => (*box_rect, "magnifier"),
         Effect::Crop { box_rect, .. } => (*box_rect, "crop"),
         Effect::Background { .. } => return Ok(()),
     };

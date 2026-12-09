@@ -5,13 +5,14 @@ A fast, local-first screen capture, annotation, and recording app for macOS, Win
 Press one hotkey, drag a region, and it is on your clipboard. If you need more, annotate,
 redact, pin, OCR, or record — without leaving the keyboard.
 
-> **Status:** milestone M1 (capture fast path) landed; M2 is in progress. The capture hotkey opens a
-> frozen-frame overlay with region/window/monitor modes; the selection is copied, saved to
-> `Pictures/ScreenX`, indexed in history, and confirmed with a toast. The annotation editor now
-> opens from history or with `A` at capture time — shapes, pen, text, steps, blur and pixelate
-> render on a Konva canvas, and export runs a deterministic Rust effect pass. Magnifier, crop,
-> image insert, and pins are still landing. Scope, architecture, UX, and milestones live in
-> [PLAN.md](PLAN.md).
+> **Status:** milestones M1 (capture fast path) and M2 (editor, history, pins) have landed. The
+> capture hotkey opens a frozen-frame overlay; the selection is copied, saved to `Pictures/ScreenX`,
+> indexed in history, and confirmed with a toast. The annotation editor opens from history or with
+> `A` at capture time: shapes, arrows, pen, highlighter, text, steps, blur, pixelate, magnifier,
+> crop, rotation, z-order, and pasted images on a Konva canvas, with drafts, undo/redo, and
+> copy/save export through a deterministic Rust effect pass (PNG, JPEG, WebP). `P` floats the
+> capture as a pin. Remaining M2 polish: multi-select, alignment guides, and the UI-level undo and
+> redaction audits. Scope, architecture, UX, and milestones live in [PLAN.md](PLAN.md).
 
 ![Editor with annotations, redaction effects, and live inspector](docs/screenshots/editor.png)
 

@@ -45,6 +45,13 @@ impl RenderPlan {
                         })?;
                     crop = Some(cropped);
                 }
+                Effect::Magnifier { box_rect, zoom } => effects.push(PlannedEffect {
+                    effect: Effect::Magnifier {
+                        box_rect: *box_rect,
+                        zoom: zoom.clamp(1.2, 8.0),
+                    },
+                    region: *box_rect,
+                }),
                 Effect::Background { mode, color } => background = Some((*mode, color.clone())),
                 Effect::Blur { box_rect, radius } => effects.push(PlannedEffect {
                     effect: Effect::Blur {

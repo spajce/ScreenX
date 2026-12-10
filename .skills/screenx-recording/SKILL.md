@@ -52,7 +52,7 @@ calls `recording_trim`, which reuses FFmpeg with `-ss/-to -c copy` (keyframe-ali
 and writes a `-trimmed.mp4` sibling plus a history row. Keep the copy-free rule: never re-encode a
 trim.
 
-Open: window/monitor sources, camera bubble, signed sidecar packaging. Do not describe those as
+Open: window/monitor sources, signed sidecar packaging. Do not describe those as
 shipped.
 
 ## pinray specifics

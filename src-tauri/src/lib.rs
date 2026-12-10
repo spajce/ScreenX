@@ -1,3 +1,4 @@
+mod camera;
 mod capture;
 mod commands;
 mod editor;

@@ -35,7 +35,10 @@ the bundle before shipping. The build must include the platform hardware encoder
 `aac` encoder used to mux the system-audio WAV; both are LGPL-compatible in our configuration
 (`--disable-gpl --disable-nonfree`). On macOS, sign the sidecar with the same Developer ID and
 hardened runtime, and keep `com.apple.security.device.audio-input` off (we capture system audio
-through ScreenCaptureKit, not the microphone).
+through ScreenCaptureKit, not the microphone). The camera bubble also runs inside that child, so
+macOS attributes the camera TCC prompt to FFmpeg, not to ScreenX; deny it and recordings continue
+without a bubble. Include `--enable-avdevice --enable-indev=avfoundation` in the build or the
+camera option fails at runtime.
 
 ## Signing
 

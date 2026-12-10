@@ -25,6 +25,8 @@ redact, pin, OCR, or record — without leaving the keyboard.
 
 ![Annotating inside the frozen capture overlay before committing](docs/screenshots/overlay-annotate.png)
 
+![Record bar with MP4/GIF, system audio, and camera bubble](docs/screenshots/record-bar.png)
+
 ![Recorder HUD with elapsed time, frame count, pause, stop, and cancel](docs/screenshots/recorder.png)
 
 ## What it does

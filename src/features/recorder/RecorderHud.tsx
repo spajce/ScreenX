@@ -101,6 +101,14 @@ export function RecorderHud() {
                 {status.format}
               </span>
             ) : null}
+            {status?.camera ? (
+              <span
+                className="rounded-full bg-ok/10 px-1.5 py-0.5 text-[9px] font-medium text-ok"
+                title="Camera bubble is being recorded"
+              >
+                Cam
+              </span>
+            ) : null}
             {status?.audio ? (
               <span
                 className="rounded bg-ok/15 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-ok"

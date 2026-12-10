@@ -47,10 +47,9 @@ echo "==> configuring (LGPL, VideoToolbox)"
   --disable-doc \
   --disable-debug \
   --disable-network \
-  --disable-avdevice \
+  --enable-avdevice \
   --disable-postproc \
   --disable-ffplay \
-  --disable-autodetect \
   --enable-videotoolbox \
   --enable-audiotoolbox
 

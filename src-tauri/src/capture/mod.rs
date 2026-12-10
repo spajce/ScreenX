@@ -314,6 +314,7 @@ fn auto_record(app: &AppHandle) {
                 rect,
                 recording_format,
                 std::env::var("SCREENX_RECORD_AUDIO").as_deref() != Ok("0"),
+                std::env::var("SCREENX_RECORD_CAMERA").as_deref() == Ok("1"),
             ) {
                 tracing::warn!(%error, "auto record start failed");
             }
@@ -749,6 +750,7 @@ pub async fn overlay_commit(
     overlay_png: Option<String>,
     format: Option<String>,
     audio: Option<bool>,
+    camera: Option<bool>,
 ) -> Result<CommitResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         overlay::close(&app);
@@ -791,6 +793,7 @@ pub async fn overlay_commit(
                         selection,
                         recording_format,
                         audio.unwrap_or(true),
+                        camera.unwrap_or(false),
                     ) {
                         tracing::warn!(%error, "could not start recording");
                         let _ = start_app.emit_to(

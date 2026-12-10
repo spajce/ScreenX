@@ -118,6 +118,7 @@ export interface RecordingStatus {
   height: number;
   format: RecordingFormat | "";
   audio: boolean;
+  camera: boolean;
 }
 
 export interface RecordingResult {

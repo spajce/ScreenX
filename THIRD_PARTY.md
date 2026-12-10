@@ -73,10 +73,12 @@ rxing 0.9.4 (Apache-2.0), arboard 3.7.0, enigo 0.6.1.
 ## 4. FFmpeg (LGPL sidecar)
 
 - Built by us from the FFmpeg n7.1.1 source tar: `./configure --prefix=... --disable-gpl
-  --disable-nonfree --disable-doc --disable-debug --disable-network --disable-avdevice
-  --disable-postproc --disable-ffplay --disable-autodetect --enable-videotoolbox
-  --enable-audiotoolbox`, then `make && make install`. `scripts/build-ffmpeg.sh` reproduces the
-  build into the app cache (`tools/ffmpeg/bin/ffmpeg`).
+  --disable-nonfree --disable-doc --disable-debug --disable-network --enable-avdevice
+  --enable-indev=avfoundation --disable-postproc --disable-ffplay --enable-videotoolbox
+  --enable-audiotoolbox`, then `make && make install`. Framework autodetection must stay on
+  (no `--disable-autodetect`) or `avfoundation` silently disappears. `scripts/build-ffmpeg.sh`
+  reproduces the build into the app cache (`tools/ffmpeg/bin/ffmpeg`). The camera bubble runs inside
+  this child process; it is not linked into the app.
 - At runtime, `screenx-record` invokes the executable through a pipe and never links its libraries.
   Resolution order: `SCREENX_FFMPEG`, the app cache build, then a bundle resource directory.
 - LGPL-2.1-or-later notice, FFmpeg copyright notice, and our build configuration are installed with

@@ -1,5 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Circle, Pencil, Volume2, VolumeX } from "lucide-react";
+import { Camera, CameraOff, Circle, Pencil, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../../lib/bridge";
@@ -63,6 +63,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
   const recordMode = mode === "record";
   const [recordFormat, setRecordFormat] = useState<RecordingFormat>("mp4");
   const [recordAudio, setRecordAudio] = useState(true);
+  const [recordCamera, setRecordCamera] = useState(false);
   const [selection, setSelection] = useState<Rect | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [hover, setHover] = useState<Rect | null>(null);
@@ -150,13 +151,14 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
           overlayPng,
           recordMode ? recordFormat : null,
           recordMode && recordFormat === "mp4" ? recordAudio : false,
+          recordMode && recordFormat === "mp4" ? recordCamera : false,
         )
         .catch((reason: unknown) => {
           setBusy(false);
           setError(reason instanceof Error ? reason.message : String(reason));
         });
     },
-    [busy, frame, monitorId, recordAudio, recordFormat, recordMode, selection],
+    [busy, frame, monitorId, recordAudio, recordCamera, recordFormat, recordMode, selection],
   );
 
   const sampleColor = useCallback(
@@ -505,6 +507,24 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
                 >
                   {recordAudio ? <Volume2 size={12} /> : <VolumeX size={12} />}
                   Audio
+                </button>
+              ) : null}
+              {recordFormat === "mp4" ? (
+                <button
+                  type="button"
+                  onClick={() => setRecordCamera((value) => !value)}
+                  disabled={busy}
+                  aria-pressed={recordCamera}
+                  aria-label={recordCamera ? "Turn the camera bubble off" : "Show a camera bubble"}
+                  title={recordCamera ? "Camera bubble on" : "Camera bubble off"}
+                  className={`flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                    recordCamera
+                      ? "bg-ok/15 text-ok"
+                      : "text-muted hover:bg-raised hover:text-fg"
+                  }`}
+                >
+                  {recordCamera ? <Camera size={12} /> : <CameraOff size={12} />}
+                  Camera
                 </button>
               ) : null}
             </>

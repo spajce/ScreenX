@@ -79,6 +79,7 @@ pub struct RecordingStatus {
     pub height: u32,
     pub format: String,
     pub audio: bool,
+    pub camera: bool,
 }
 
 /// What the stop command hands back to the HUD.
@@ -120,6 +121,7 @@ struct Active {
     cancel: Arc<AtomicBool>,
     frames: Arc<AtomicU64>,
     audio: bool,
+    camera: bool,
     done: Arc<Mutex<Option<Outcome>>>,
     handle: Option<JoinHandle<()>>,
 }
@@ -153,6 +155,7 @@ impl RecordingRuntime {
                 height: active.height,
                 format: format_label(active.format).to_string(),
                 audio: active.audio,
+                camera: active.camera,
             },
             None => RecordingStatus {
                 active: false,
@@ -163,6 +166,7 @@ impl RecordingRuntime {
                 height: 0,
                 format: String::new(),
                 audio: false,
+                camera: false,
             },
         }
     }
@@ -250,6 +254,7 @@ pub fn start(
     rect: screenx_core::Rect,
     format: RecordingFormat,
     audio: bool,
+    camera: bool,
 ) -> Result<RecordingStatus> {
     let state = app.state::<AppState>();
     if state.recording.is_busy() {
@@ -274,6 +279,7 @@ pub fn start(
         None
     };
     let audio = audio && format == RecordingFormat::Mp4;
+    let camera = camera && format == RecordingFormat::Mp4;
     let paused = Arc::new(AtomicBool::new(false));
     let stop = Arc::new(AtomicBool::new(false));
     let cancel = Arc::new(AtomicBool::new(false));
@@ -290,6 +296,7 @@ pub fn start(
     let worker_format = format;
     let worker_ffmpeg = ffmpeg;
     let worker_audio = audio;
+    let worker_camera = camera;
     let display = display_target(&monitor);
     let monitor_name = monitor.name.clone();
 
@@ -304,6 +311,7 @@ pub fn start(
                 worker_format,
                 worker_ffmpeg.clone(),
                 worker_audio,
+                worker_camera,
                 worker_stop.clone(),
                 worker_cancel.clone(),
                 worker_paused.clone(),
@@ -408,6 +416,7 @@ pub fn start(
             cancel,
             frames,
             audio,
+            camera,
             done,
             handle: Some(handle),
         });
@@ -465,6 +474,7 @@ fn record_loop(
     format: RecordingFormat,
     ffmpeg: Option<PathBuf>,
     audio: bool,
+    camera: bool,
     stop: Arc<AtomicBool>,
     cancel: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
@@ -489,6 +499,24 @@ fn record_loop(
     session
         .start()
         .map_err(|error| ScreenxError::Capture(format!("start recorder: {error}")))?;
+
+    let camera_feed = if camera {
+        match ffmpeg.as_deref() {
+            Some(ffmpeg) => match crate::camera::CameraFeed::start(ffmpeg) {
+                Ok(feed) => {
+                    crate::camera::wait_first_frame(&feed, Duration::from_millis(700));
+                    Some(feed)
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "camera unavailable, recording without a bubble");
+                    None
+                }
+            },
+            None => None,
+        }
+    } else {
+        None
+    };
 
     // Keep stdio slots early so we can drop stdin before waiting on the child.
     let mut mp4_encoder: Option<Mp4Encoder> = None;
@@ -555,7 +583,7 @@ fn record_loop(
                 Ok(CaptureEvent::Video(frame)) => {
                     first_video_ns.get_or_insert(frame.stream_time_ns);
                     if !paused.load(Ordering::Relaxed) {
-                        let scaled = crop_and_scale(
+                        let mut scaled = crop_and_scale(
                             &frame,
                             CaptureRect {
                                 x: rect.x,
@@ -565,6 +593,11 @@ fn record_loop(
                             },
                             max_edge,
                         )?;
+                        if let Some(feed) = &camera_feed
+                            && let Some(bubble) = feed.latest()
+                        {
+                            crate::camera::composite_bubble(&mut scaled, &bubble);
+                        }
                         last_rgba = Some((scaled.rgba, scaled.width, scaled.height));
                     }
                 }
@@ -728,6 +761,7 @@ fn record_loop(
     if let Err(error) = &result {
         tracing::error!(%error, "recording failed");
     }
+    crate::camera::stop_quietly(&camera_feed);
     let _ = app;
     result
 }

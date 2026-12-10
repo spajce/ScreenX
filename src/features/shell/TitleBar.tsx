@@ -18,9 +18,6 @@ export function TitleBar({ query, onCapture, captureDisabled }: TitleBarProps) {
     >
       <div data-tauri-drag-region className="flex items-center gap-2">
         <span className="text-[12.5px] font-semibold tracking-[-0.01em]">ScreenX</span>
-        <span className="rounded-full border border-line px-1.5 py-px text-[10px] font-medium uppercase tracking-[0.06em] text-subtle">
-          Prototype
-        </span>
       </div>
 
       <span data-tauri-drag-region className="min-w-0 flex-1 truncate text-[11.5px] text-subtle">

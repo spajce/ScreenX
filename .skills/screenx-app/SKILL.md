@@ -1,6 +1,6 @@
 ---
 name: screenx-app
-description: Use when starting work in the ScreenX repository, deciding which crate or feature owns a change, checking prototype scope or milestone status, or onboarding to the codebase. Orients an agent to the plan, layout, and non-negotiable rules before it edits anything.
+description: Use when starting work in the ScreenX repository, deciding which crate or feature owns a change, checking product scope or milestone status, or onboarding to the codebase. Orients an agent to the plan, layout, and non-negotiable rules before it edits anything.
 ---
 
 # ScreenX — orientation
@@ -15,7 +15,7 @@ This skill is the map, not the manual.
 
 ## Read in this order
 
-1. `PLAN.md` §1–2 — what is in scope for the prototype and what is deliberately not.
+1. `PLAN.md` §1–2 — what is in scope for v0.1 and what is deliberately not.
 2. `PLAN.md` §4 — architecture, IPC rules, storage, state machine.
 3. `PLAN.md` §5 — the UX contract you must not improvise against.
 4. The domain skill for the area (below).

@@ -7,22 +7,26 @@ redact, pin, OCR, or record — without leaving the keyboard.
 
 > **Status:** milestones M1 (capture fast path) and M2 (editor, history, pins) have landed. The
 > capture hotkey opens a frozen-frame overlay; the selection is copied, saved to `Pictures/ScreenX`,
-> indexed in history, and confirmed with a toast. The annotation editor opens from history or with
-> `A` at capture time: shapes, arrows, pen, highlighter, text, steps, blur, pixelate, magnifier,
-> crop, rotation, z-order, and pasted images on a Konva canvas, with drafts, undo/redo, and
-> copy/save export through a deterministic Rust effect pass (PNG, JPEG, WebP). Multi-select works
+> indexed in history, and confirmed with a toast. `A` inside the overlay annotates the selection in
+> place — shapes, arrows, pen, highlighter, text, steps, blur, pixelate — and `Enter` captures the
+> annotated pixels; `E` hands the capture to the full editor for magnifier, crop, rotation, z-order,
+> pasted images, drafts, undo/redo, and copy/save export through a deterministic Rust effect pass
+> (PNG, JPEG, WebP). The editor also opens from history. Multi-select works
 > with shift-click or a marquee, drags snap to alignment guides, images keep their aspect on resize,
 > and gestures commit as single undo steps. `P` floats the capture as a pin. Scope, architecture, UX,
 > and milestones live in [PLAN.md](PLAN.md).
 
 ![Editor with annotations, redaction effects, and live inspector](docs/screenshots/editor.png)
 
+![Annotating inside the frozen capture overlay before committing](docs/screenshots/overlay-annotate.png)
+
 ## What it does
 
 - **Capture** — region, window, monitor, fullscreen, or last region, from a frozen-frame overlay
-  with a magnifier, dimension/color HUD, and snapping.
-- **Annotate** — shapes, arrows, pen, highlighter, text, step numbers, blur/pixelate redaction,
-  magnifier, crop, image insert. Copy, save, or export at source resolution.
+  with a magnifier, dimension/color HUD, snapping, and a quick annotation surface (`A`).
+- **Annotate** — draw on the selection before it is captured, then refine in the full editor:
+  shapes, arrows, pen, highlighter, text, step numbers, blur/pixelate redaction, magnifier, crop,
+  image insert. Copy, save, or export at source resolution.
 - **Pin** — float a capture above other windows for reference.
 - **Record** — region/window/monitor to MP4 with system audio, or short GIFs, with pause and trim.
 - **Find again** — searchable local history, including text recognized from screenshots.

@@ -42,14 +42,40 @@ fn destination(app: &AppHandle, settings: &Settings) -> Result<PathBuf> {
     Ok(pictures.join("ScreenX"))
 }
 
+/// Writes already-encoded bytes (for example an effects-applied PNG) to the
+/// destination folder, keeping the same naming scheme as captures.
+pub fn save_bytes(
+    app: &AppHandle,
+    settings: &Settings,
+    bytes: &[u8],
+    extension: &str,
+) -> Result<SavedFile> {
+    let directory = destination(app, settings)?;
+    std::fs::create_dir_all(&directory).map_err(|error| {
+        ScreenxError::Storage(format!("create {}: {error}", directory.display()))
+    })?;
+
+    let path = unique_path_with(&directory, extension);
+    std::fs::write(&path, bytes)
+        .map_err(|error| ScreenxError::Storage(format!("write {}: {error}", path.display())))?;
+    let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+
+    tracing::info!(path = %path.display(), bytes, "capture saved");
+    Ok(SavedFile { path, bytes })
+}
+
 /// `ScreenX 2025-11-04 09.31.12.png`, with a numeric suffix on collision.
 fn unique_path(directory: &Path) -> PathBuf {
+    unique_path_with(directory, "png")
+}
+
+fn unique_path_with(directory: &Path, extension: &str) -> PathBuf {
     let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S");
     let base = format!("ScreenX {stamp}");
-    let mut path = directory.join(format!("{base}.png"));
+    let mut path = directory.join(format!("{base}.{extension}"));
     let mut counter = 2;
     while path.exists() {
-        path = directory.join(format!("{base} {counter}.png"));
+        path = directory.join(format!("{base} {counter}.{extension}"));
         counter += 1;
     }
     path

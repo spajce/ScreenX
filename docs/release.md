@@ -4,7 +4,7 @@ Canonical procedures live in the `screenx-release` skill. This page is the short
 
 ## Versioning
 
-`MAJOR.MINOR.PATCH`. While in prototype (0.x), minor bumps may break settings or document
+`MAJOR.MINOR.PATCH`. Before 1.0 (0.x), minor bumps may break settings or document
 formats; a migration is required for history and settings rather than a silent reset.
 
 Update all of: `package.json`, `src-tauri/Cargo.toml` (`workspace.package.version`),

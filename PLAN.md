@@ -7,7 +7,7 @@
 | **Product** | ScreenX — screenshot, screen recording, and annotation for macOS, Windows, Linux |
 | **Repo** | `unknown1/Repos/ScreenX` (empty at plan time) |
 | **License (our code)** | MIT OR Apache-2.0 |
-| **Prototype target** | Milestone M5 (see §9) |
+| **Release target** | Milestone M5 (see §9) |
 | **Primary risk** | Wayland window placement + cross-platform capture reliability |
 
 ---
@@ -54,7 +54,7 @@ Deliberate tooling calls (details in §3.4): **pinray** for recording capture, *
 6. **Fidelity over cleverness.** WYSIWYG exports at source resolution, deterministic redaction, no silent downscaling.
 7. **Parity, not novelty.** On all three platforms the same gesture yields the same result; platform chrome (permissions, packaging) is the only difference.
 
-### 1.4 Non-goals (prototype)
+### 1.4 Non-goals (v0.1)
 
 - Cloud accounts, team workspaces, link sharing service.
 - Mobile, web app, browser extension.
@@ -63,7 +63,7 @@ Deliberate tooling calls (details in §3.4): **pinray** for recording capture, *
 - Scrolling capture, auto-capture, mouse highlighter, ruler, comparer, splitter, folder indexing, remote storage browser, clipboard manager — **deferred, not deleted** (§2, P2).
 - Upload providers beyond "custom HTTP/S3-compatible" (P2).
 
-### 1.5 Definition of "prototype complete"
+### 1.5 Definition of "release complete"
 
 - [ ] Installs and runs on macOS 13+, Windows 10 1903+, Ubuntu 24.04 (X11 + GNOME Wayland degraded mode).
 - [ ] Region → copy → paste works in a browser, Slack, VS Code, Figma, and Terminal.
@@ -83,7 +83,7 @@ Deliberate tooling calls (details in §3.4): **pinray** for recording capture, *
 
 ### 2.1 Priority ladder
 
-**P0 — prototype scope (must ship):**
+**P0 — first-release scope (must ship):**
 
 | Area | P0 capabilities |
 |---|---|
@@ -97,7 +97,7 @@ Deliberate tooling calls (details in §3.4): **pinray** for recording capture, *
 | Image basics | Resize, format convert, thumbnailer (right-click / toolbox) |
 | Shell | Tray; settings; hotkey config with conflict detection; permission onboarding; single instance; launch at login; light/dark theme; i18n-ready strings (en only shipped) |
 
-**P1 — immediately after prototype:**
+**P1 — immediately after v0.1:**
 
 - Non-destructive re-edit from history (sidecar `.screenx.json`).
 - Upload: custom HTTP, S3-compatible (user-supplied keys), copy-URL after upload.
@@ -201,7 +201,7 @@ What we get: screen-capture backends per OS, `CaptureEvent::{Video, Audio, Gap, 
 Constraints we must design around (verified in its docs):
 - **No encoder.** We feed frames to FFmpeg ourselves.
 - **VFR.** `frame_rate` is a maximum; frames arrive with `stream_time_ns`. The encoder must pad/duplicate to CFR and tolerate `Gap`.
-- **System-mix audio only.** Microphone capture is unimplemented (`Unsupported`). Prototype ships system audio; mic is P1 via `cpal` + mixing.
+- **System-mix audio only.** Microphone capture is unimplemented (`Unsupported`). v0.1 ships system audio; mic is P1 via `cpal` + mixing.
 - **Wayland ignores `crop_rect`.** Crop in our pipeline, never rely on the backend.
 - **Linux build deps**: PipeWire dev headers + clang (documented in onboarding/CI).
 - macOS needs ScreenCaptureKit permissions; Windows uses DXGI/WGC.
@@ -586,6 +586,7 @@ If any stage exceeds budget twice consecutively, log a `SLOW_CAPTURE` span and (
 - **Cancel**: `Esc` or right-click; overlays hide and the previous app regains focus.
 - **Multi-monitor**: one overlay per monitor, selection is confined to one monitor (cross-monitor rects are a P1 experiment); monitor id shown in the HUD on hover.
 - **Color sampling**: `C` copies the pixel under the cursor and keeps the overlay open.
+- **Annotate before commit**: `A` (or the toolbar's Annotate button) turns the selection into an annotation surface — rect, arrow, pen, highlighter, text, step number, blur, pixelate, six swatches, and undo-last. It shares the editor document model, so the preview is live and blur/pixelate are applied by the Rust effect pass on commit. `Enter` commits the annotated pixels, `Esc` leaves annotation mode without discarding, and `E` commits and opens the full editor.
 - **Accessibility**: overlay is keyboard-usable (Tab to toolbar, arrows to size, Enter to confirm); a `?` overlay lists keys.
 
 ### 5.4 Post-capture quick bar
@@ -597,7 +598,7 @@ Appears anchored to the selection's bottom-right on the *capture monitor*, then 
      ⏎         ⌘S           A              P            O          Q
 ```
 
-Behavior: `Enter` copies (default), `S` saves, `A` opens editor, `P` pins, `O` runs OCR and copies text, `Q` scans for QR; `…` opens the full action menu (open folder, copy path, upload when enabled, delete). Actions auto-run on release per settings (`afterCapture: ["copy"]`).
+Behavior: `Enter` copies (default), `S` saves, `A` annotates the selection before commit (or toggles annotation mode), `E` opens the full editor, `P` pins, `O` runs OCR and copies text, `Q` scans for QR; `…` opens the full action menu (open folder, copy path, upload when enabled, delete). Actions auto-run on release per settings (`afterCapture: ["copy"]`).
 
 Toast (3.5 s, hover pauses): 64 px thumb, `Copied · 1440 × 900 · PNG`, actions `Annotate`, `Show`, `×`. Bottom-right of the active monitor, 16 px inset. Never steals focus.
 
@@ -888,19 +889,19 @@ Assumes one engineer + AI assistance, full-time. Estimates are working days.
 |---|---|---|---|
 | **M0 Bootstrap** | Scaffold Tauri 2 + React + TS + Tailwind; workspace crates; CI; tokens; tray stub; single instance; settings store; `.skills` wired; dev scripts | `pnpm tauri dev` launches a tray app on macOS; CI green on 3 OSes | 2–3 d |
 | **M1 Capture fast path** | xcap stills; monitor model; overlay windows + frozen frame; region/window/monitor/fullscreen/last; magnifier + HUD + snapping; clipboard copy; save; toast; hotkeys + conflict UX; permissions onboarding | Hotkey → region → paste into 3 apps ≤ 250 ms p95; multi-monitor correct at 2×; no leaked windows after 50 runs | 5–7 d |
-| **M2 Editor, history, pins** | Konva canonical scene → doc model; all P0 tools; effect pass + export; undo/redo; zoom/pan; drafts; SQLite history + search; pin windows; editor/history windows | Annotated export pixel-verified; redaction irreversibility test passes; history survives relaunch; 200-step undo | 8–10 d |
+| **M2 Editor, history, pins** | Overlay quick annotations; Konva canonical scene → doc model; all P0 tools; effect pass + export; undo/redo; zoom/pan; drafts; SQLite history + search; pin windows; editor/history windows | Annotated export pixel-verified; redaction irreversibility test passes; history survives relaunch; 200-step undo | 8–10 d |
 | **M3 Recorder** | pinray integration; CFR pacer; crop/scale; MP4 + system audio; pause/stop; preview + trim; GIF mode; HUD; source picker | 5-min 1080p30 recording with drift ≤ 40 ms; plays on 3 players; GIF ≤ 10 s | 6–8 d |
 | **M4 Tools** | OCR (tesseract + ocrs fallback, preprocessing, region UI); QR scan/generate (rxing); background removal (outline-core + model manager); color picker; resize/convert/thumbnail | OCR ≤ 2 % CER on fixtures; bg removal transparent PNG; QR round-trip; model download offline-after-first-use | 5–6 d |
-| **M5 Hardening + package** | Perf passes; a11y pass; error copy; signing/notarization; sidecar FFmpeg; release pipeline; QA sweep; docs | Definition of prototype complete (§1.5) met on 3 OSes | 5–7 d |
+| **M5 Hardening + package** | Perf passes; a11y pass; error copy; signing/notarization; sidecar FFmpeg; release pipeline; QA sweep; docs | Definition of release complete (§1.5) met on 3 OSes | 5–7 d |
 | **M6 Beta** | P1: uploads + action pipeline, mic, scrolling capture, Wayland portal, toolbox window, re-edit sidecars | Beta invites, telemetry-free crash reporting opt-in | 10–15 d |
 
-**Status (2026-12-10):** M2 implemented. The editor window loads a capture (or its draft) from history, presents a Konva canvas with zoom/pan, and supports rectangle, ellipse, line, arrow, pen, highlighter, text, step badges, blur, pixelate, magnifier, crop, pasted images, node rotation and z-order, with undo/redo (200 steps), inspector sliders, autosaved drafts, and copy/save export as PNG, JPEG, or WebP. Export never goes through the canvas: the webview hands the annotation document and a transparent overlay PNG to Rust, which applies effects to the source pixels, composites annotations, crops, and encodes the file. Pins float any capture with copy, zoom, and close. Multi-select is in: shift-click or marquee selection, group drag with alignment guides, six-way alignment, group z-order and delete, arrow-key nudge (shift for 10 px), aspect-locked resizing for image nodes, and drag/transform gestures that commit as exactly one undo step. The header shows a redaction count for blur and pixelate regions, which remain Rust-only on export. Still open for M2.1: multi-node rotation and a dedicated UI pass over focus states.
+**Status (2026-12-10):** M2 implemented. The editor window loads a capture (or its draft) from history, presents a Konva canvas with zoom/pan, and supports rectangle, ellipse, line, arrow, pen, highlighter, text, step badges, blur, pixelate, magnifier, crop, pasted images, node rotation and z-order, with undo/redo (200 steps), inspector sliders, autosaved drafts, and copy/save export as PNG, JPEG, or WebP. Export never goes through the canvas: the webview hands the annotation document and a transparent overlay PNG to Rust, which applies effects to the source pixels, composites annotations, crops, and encodes the file. Pins float any capture with copy, zoom, and close. Multi-select is in: shift-click or marquee selection, group drag with alignment guides, six-way alignment, group z-order and delete, arrow-key nudge (shift for 10 px), aspect-locked resizing for image nodes, and drag/transform gestures that commit as exactly one undo step. The header shows a redaction count for blur and pixelate regions, which remain Rust-only on export. The capture overlay itself carries a quick annotation surface: `A` turns the selection into a drawable surface (rect, arrow, pen, highlighter, text, step, blur, pixelate, colours, undo) and `Enter` commits the annotated pixels through the same Rust pass; `E` commits into the full editor. Still open for M2.1: multi-node rotation and a dedicated UI pass over focus states.
 
 **Status (2026-12-10):** M1 capture fast path implemented — capture hotkey (`Control+Alt+Command+3`), per-monitor frozen-frame overlay windows, region/window/monitor/fullscreen/last modes, 8-handle selection with snapping, loupe with color HUD, Enter/Esc, Rust-side crop, save, clipboard, history insert, toast, and live history refresh. Release build measures ~90 ms from capture trigger to overlay scheduled (debug ~600 ms after the fast-PNG switch), well inside the 250 ms budget; keyboard/mouse interaction was exercised manually with real selections. Still open for M1 sign-off: multi-monitor and HiDPI verification on a second display, permission onboarding in a clean TCC state, and hotkey conflict UI.
 
 **Status (2026-12-10):** M0 scaffold landed — Tauri 2.13 shell with tray + single instance, settings store, monitor enumeration command, SQLite history with FTS5, Rust crates (core, capture, annotate, record, vision, store), React shell with history/settings pages and an IPC mock, CI workflow, `deny.toml`, toolchain pins. Remaining for M0 sign-off: interactive launch check and the Windows/Linux CI legs. Toolchain is stable 1.100.1: current Tauri plugins require 1.94, so the old 1.92 pin was raised rather than holding plugins back.
 
-**Total to prototype: ~31–41 working days (6–8 weeks).** Critical path: M1 → M2 → M3. M4 can start once M2's export pipeline is stable; M5 is not parallelizable.
+**Total to v0.1: ~31–41 working days (6–8 weeks).** Critical path: M1 → M2 → M3. M4 can start once M2's export pipeline is stable; M5 is not parallelizable.
 
 **Sequencing rule:** build the *thin vertical slice* on macOS first (hotkey → overlay → clipboard → toast) in M1's first 3 days, then port to Windows and Linux. Do not build the editor before the capture path feels instant.
 
@@ -913,8 +914,8 @@ Assumes one engineer + AI assistance, full-time. Estimates are working days.
 - **Targets**: macOS `universal-apple-darwin` (13+), Windows `x86_64-pc-windows-msvc` (10 1903+), Linux `x86_64-unknown-linux-gnu` (glibc 2.39+) `.deb`/`.rpm`/AppImage. Linux ARM after beta.
 - **Signing**: Apple Developer ID + notarization (hardened runtime; entitlements: screen capture is TCC, no special entitlement, but `com.apple.security.device.audio-input` for mic later); Windows Authenticode (EV or Azure Trusted Signing); Linux detached signatures on AppImage.
 - **Sidecars**: `ffmpeg` (LGPL build), shipped per-target in `src-tauri/binaries/<target>/`; `tessdata` subset; model manifest only (weights downloaded on demand).
-- **Update**: tauri-plugin-updater with signed `latest.json`; channel `stable` only for prototype; rollback = re-publish previous version + in-app notice.
-- **Versioning**: semver; prototype starts `0.1.0`; changelog generated from conventional commits.
+- **Update**: tauri-plugin-updater with signed `latest.json`; channel `stable` for v0.1; rollback = re-publish previous version + in-app notice.
+- **Versioning**: semver; first release starts `0.1.0`; changelog generated from conventional commits.
 - **Release checklist** (`docs/release.md`): clean VM install, permissions flow, capture/record/export smoke, artifact size, `cargo deny` + `pnpm licenses`, THIRD_PARTY.md updated, notarization stapled, updater end-to-end from `n-1`.
 - **Telemetry**: none by default. Crash reports are local; opt-in upload later, documented, never includes image data or OCR text.
 
@@ -962,7 +963,7 @@ Assumes one engineer + AI assistance, full-time. Estimates are working days.
 | D2 | Min OS versions | macOS 13, Windows 10 1903, Ubuntu 24.04 (glibc 2.39) | Product call |
 | D3 | Recording format default | MP4 / H.264, 30 fps, system audio on | Product call |
 | D4 | GIF in P0 | Yes, capped 10 s / 800 px | Product call |
-| D5 | Upload in prototype | No (P1); settings entry hidden behind a flag | Product call |
+| D5 | Upload in v0.1 | No (P1); settings entry hidden behind a flag | Product call |
 | D6 | Telemetry | None; local logs only | Product call |
 | D7 | Wayland Tier-2 acceptance | Accept degraded but documented | Product call |
 | D8 | Cross-platform pixel parity | Rust effect pass now; deterministic renderer only if drift breaks support | Engineering call at M2 |
@@ -971,7 +972,7 @@ Assumes one engineer + AI assistance, full-time. Estimates are working days.
 
 ---
 
-## Appendix A — Dependency ledger (prototype)
+## Appendix A — Dependency ledger (v0.1)
 
 | Package | Version | License | Role |
 |---|---|---|---|

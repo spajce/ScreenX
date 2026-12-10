@@ -121,8 +121,14 @@ export const api = {
   beginCapture: (mode: OverlayMode) => call<void>("begin_capture", { mode }),
   overlayFrame: (monitorId: number) => call<FramePayload>("overlay_frame", { monitorId }),
   overlayWindows: (monitorId: number) => call<WindowPayload[]>("overlay_windows", { monitorId }),
-  overlayCommit: (monitorId: number, rect: Rect, intent: "editor" | "pin" | null = null) =>
-    call<CommitResult>("overlay_commit", { monitorId, rect, intent }),
+  overlayCommit: (
+    monitorId: number,
+    rect: Rect,
+    intent: "editor" | "pin" | null = null,
+    document: string | null = null,
+    overlayPng: string | null = null,
+  ) =>
+    call<CommitResult>("overlay_commit", { monitorId, rect, intent, document, overlayPng }),
   overlayCancel: () => call<void>("overlay_cancel"),
   overlayColor: (monitorId: number, x: number, y: number) =>
     call<string>("overlay_color", { monitorId, x, y }),

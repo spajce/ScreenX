@@ -1,6 +1,6 @@
 # Manual QA matrix
 
-Run before tagging a prototype build, on each target OS. Automated coverage lives in
+Run before tagging a release build, on each target OS. Automated coverage lives in
 `cargo test`, `pnpm test`, and (from M2) golden export tests; this file covers what only hands and
 eyes can check.
 

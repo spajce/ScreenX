@@ -10,10 +10,10 @@ signed update manifest.
 
 ## Versioning and channels
 
-- Semver; prototype `0.1.x`, beta `0.9.x`, first stable `1.0.0`. Pre-release suffix `-beta.N`.
+- Semver; pre-1.0 starts `0.1.x`, beta `0.9.x`, first stable `1.0.0`. Pre-release suffix `-beta.N`.
 - Single source of truth: `src-tauri/tauri.conf.json` version + `package.json` version + tag
   `vX.Y.Z`; a CI job fails if they disagree.
-- Channels: `stable` only for the prototype. Update manifest per channel at
+- Channels: `stable` for v0.1. Update manifest per channel at
   `https://releases.<domain>/<channel>/latest.json`.
 - Changelog from conventional commits (`chore(release): vX.Y.Z`), human summary at the top.
 

@@ -20,6 +20,9 @@ The capture path is the product. Treat every millisecond and every pixel as user
    windows are created and shown from Rust.
 6. **Cancel is total.** Esc/right-click hides overlays, drops buffers, and restores focus to the
    app that owned it. No orphan windows after 50 captures.
+7. **Overlay annotations share the editor model.** Annotating before commit builds the same
+   `EditorDocument` in display coordinates, scales it to physical pixels once, and lets the Rust
+   effect pass apply blur/pixelate. Never paint redaction on the overlay canvas.
 
 ## Coordinate model
 
@@ -63,7 +66,8 @@ Never create overlay windows lazily inside the hotkey handler — that is where 
 - Snapping: window frames (`xcap::Window` bounds), monitor edges/centers, previous selection;
   threshold 6 CSS px; `Shift` disables; `Alt`-drag centers.
 - Keyboard: arrows nudge 1 px, `Shift+arrows` 10 px, `⌘/Ctrl+arrows` resize, `Tab` to toolbar,
-  `Enter` commit, `Esc` cancel, `1–5` switch mode, `C` copy color under cursor.
+  `A` annotate in place, `E` commit into the editor, `P` commit as a pin, `Enter` commit, `Esc`
+  cancel (or leave annotation mode), `1–5` switch mode, `C` copy color under cursor.
 - Loupe: 148×100 at 6× (8× above 2× scale), offset 24 px, flips at edges; sample the snapshot,
   not a live grab; caption `X, Y · #RRGGBB`.
 - HUD: `W × H` + `@Nx` in mono; accent when snapped; never overlap the selection handles.

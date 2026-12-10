@@ -19,6 +19,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use screenx_annotate::{CanvasImage, Document, ExportFormat, export_image};
 use screenx_capture::{MonitorInfo, RasterImage, capture_frames, list_windows};
 use screenx_core::{CaptureId, Rect, Result as ScreenxResult, ScreenxError};
 use screenx_store::{CaptureKind, CaptureMode, NewCapture};
@@ -303,7 +304,7 @@ fn prepare(app: &AppHandle, state: &AppState, mode: OverlayMode) -> ScreenxResul
         OverlayMode::Fullscreen => {
             let frame = stored.remove(primary);
             let rect = frame.image_bounds();
-            let outcome = finish(app, state, frame, rect, mode, &directory);
+            let outcome = finish(app, state, frame, rect, mode, &directory, None);
             let _ = std::fs::remove_dir_all(&directory);
             outcome.map(|_| ())
         }
@@ -311,7 +312,7 @@ fn prepare(app: &AppHandle, state: &AppState, mode: OverlayMode) -> ScreenxResul
             let monitor_id = stored[primary].monitor.id;
             if let Some(rect) = state.capture.last_region(monitor_id) {
                 let frame = stored.remove(primary);
-                let outcome = finish(app, state, frame, rect, mode, &directory);
+                let outcome = finish(app, state, frame, rect, mode, &directory, None);
                 let _ = std::fs::remove_dir_all(&directory);
                 outcome.map(|_| ())
             } else {
@@ -407,7 +408,7 @@ fn open_session(
                     frame.image.width.min(900),
                     frame.image.height.min(700),
                 );
-                match finish(&handle, &state, frame, rect, mode, &directory) {
+                match finish(&handle, &state, frame, rect, mode, &directory, None) {
                     Ok(result) => tracing::info!(
                         file = %result.file_path,
                         copied = result.copied,
@@ -451,6 +452,7 @@ fn finish(
     rect: Rect,
     mode: OverlayMode,
     _directory: &std::path::Path,
+    annotations: Option<(String, Option<String>)>,
 ) -> ScreenxResult<CommitResult> {
     let image = frame
         .image
@@ -460,26 +462,48 @@ fn finish(
         return Err(ScreenxError::InvalidInput("selection is empty".into()));
     }
 
+    let width = image.width;
+    let height = image.height;
     let settings = state.settings.get();
-    let saved = save::save_png(app, &settings, &image)?;
+    let (saved, clipboard_image, annotation_json) = match annotations {
+        Some((json, overlay_png)) => {
+            let document = Document::from_json(&json)?;
+            let overlay = match overlay_png.filter(|raw| !raw.is_empty()) {
+                Some(raw) => Some(crate::editor::decode_overlay(&raw)?),
+                None => None,
+            };
+            let base = CanvasImage::new(image.width, image.height, image.rgba.clone())?;
+            let exported = export_image(&base, &document, overlay.as_ref(), ExportFormat::Png)?;
+            let saved = save::save_bytes(app, &settings, &exported.bytes, "png")?;
+            let decoded = image::load_from_memory(&exported.bytes)
+                .map_err(|error| {
+                    ScreenxError::InvalidInput(format!("decode annotated capture: {error}"))
+                })?
+                .to_rgba8();
+            let clipboard =
+                RasterImage::new(decoded.width(), decoded.height(), decoded.into_raw())?;
+            (saved, clipboard, Some(json))
+        }
+        None => (save::save_png(app, &settings, &image)?, image, None),
+    };
     let summary = state.history.insert(&NewCapture {
         kind: CaptureKind::Image,
         mode: mode.store_mode(),
-        width: image.width,
-        height: image.height,
+        width,
+        height,
         format: "png".into(),
         file_path: saved.path.display().to_string(),
         thumb_path: None,
         app_name: None,
         monitor: Some(frame.monitor.name.clone()),
         bytes: saved.bytes,
-        annotation_json: None,
+        annotation_json,
     })?;
 
     state.capture.remember_region(frame.monitor.id, rect);
 
     let copied = if settings.clipboard_after_capture {
-        match clipboard::copy_image(app, image) {
+        match clipboard::copy_image(app, clipboard_image) {
             Ok(()) => true,
             Err(error) => {
                 tracing::warn!(%error, "clipboard write failed");
@@ -648,6 +672,8 @@ pub async fn overlay_commit(
     monitor_id: u32,
     rect: PhysicalRect,
     intent: Option<CaptureIntent>,
+    document: Option<String>,
+    overlay_png: Option<String>,
 ) -> Result<CommitResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         overlay::close(&app);
@@ -668,11 +694,22 @@ pub async fn overlay_commit(
             ..
         } = session;
 
+        let annotations = document
+            .filter(|json| !json.trim().is_empty())
+            .map(|json| (json, overlay_png));
         let result = match frames
             .into_iter()
             .find(|frame| frame.monitor.id == monitor_id)
         {
-            Some(frame) => finish(&app, &state, frame, rect.into(), mode, &directory),
+            Some(frame) => finish(
+                &app,
+                &state,
+                frame,
+                rect.into(),
+                mode,
+                &directory,
+                annotations,
+            ),
             None => Err(ScreenxError::MonitorNotFound(monitor_id)),
         };
         let _ = std::fs::remove_dir_all(&directory);

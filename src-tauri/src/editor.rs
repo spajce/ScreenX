@@ -354,7 +354,7 @@ fn decode_base(path: &str) -> ScreenxResult<CanvasImage> {
     CanvasImage::new(width, height, rgba.into_raw())
 }
 
-fn decode_overlay(raw: &str) -> ScreenxResult<CanvasImage> {
+pub(crate) fn decode_overlay(raw: &str) -> ScreenxResult<CanvasImage> {
     let payload = raw
         .split_once("base64,")
         .map(|(_, payload)| payload)

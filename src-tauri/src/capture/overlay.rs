@@ -43,13 +43,17 @@ pub fn open(app: &AppHandle, briefs: &[OverlayBrief], mode: &str) -> tauri::Resu
             let _ = existing.close();
         }
 
-        let url = WebviewUrl::App(
-            format!(
-                "index.html#overlay=1&monitor={}&mode={mode}",
-                brief.monitor_id
-            )
-            .into(),
+        let mut route = format!(
+            "index.html#overlay=1&monitor={}&mode={mode}",
+            brief.monitor_id
         );
+        if std::env::var_os("SCREENX_ANNOTATE_ON_START").is_some() {
+            route.push_str("&annotate=1");
+        }
+        if std::env::var_os("SCREENX_ANNOTATE_DEMO").is_some() {
+            route.push_str("&annodemo=1");
+        }
+        let url = WebviewUrl::App(route.into());
         let window = WebviewWindowBuilder::new(app, &label, url)
             .title("ScreenX capture")
             .inner_size(brief.width, brief.height)

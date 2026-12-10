@@ -336,3 +336,56 @@ export function buildImageNode(
     path,
   };
 }
+
+/**
+ * Scales a document authored at display size into source pixels. Used by the
+ * capture overlay, where the user draws on the frozen frame at CSS scale.
+ */
+export function scaleDocument(
+  doc: EditorDocument,
+  scaleX: number,
+  scaleY: number,
+  width: number,
+  height: number,
+): EditorDocument {
+  const average = (scaleX + scaleY) / 2;
+  const scaleBox = (box: Rect): Rect => ({
+    x: Math.round(box.x * scaleX),
+    y: Math.round(box.y * scaleY),
+    width: Math.max(1, Math.round(box.width * scaleX)),
+    height: Math.max(1, Math.round(box.height * scaleY)),
+  });
+  return {
+    ...doc,
+    width: Math.round(width),
+    height: Math.round(height),
+    nodes: doc.nodes.map((node) => {
+      const scaled: EditorNode = { ...node, box: scaleBox(node.box) };
+      if (scaled.kind === "line" || scaled.kind === "arrow") {
+        scaled.points = scaled.points.map((value, index) =>
+          Math.round(value * (index % 2 === 0 ? scaleX : scaleY)),
+        ) as [number, number, number, number];
+      } else if (scaled.kind === "pen") {
+        scaled.points = scaled.points.map(([x, y]) => [x * scaleX, y * scaleY]) as Array<
+          [number, number]
+        >;
+      }
+      scaled.style = {
+        ...scaled.style,
+        strokeWidth: Math.max(1, scaled.style.strokeWidth * average),
+        fontSize: Math.max(8, scaled.style.fontSize * average),
+      };
+      return scaled;
+    }),
+    effects: doc.effects.map((effect) => {
+      if (effect.effect === "background") return effect;
+      const scaled: EditorEffect = { ...effect, box: scaleBox(effect.box) };
+      if (scaled.effect === "blur") {
+        scaled.radius = Math.max(1, scaled.radius * average);
+      } else if (scaled.effect === "pixelate") {
+        scaled.block = Math.max(2, scaled.block * average);
+      }
+      return scaled;
+    }),
+  };
+}

@@ -15,6 +15,7 @@ import {
   normalizeRect,
   outputSize,
   raiseNode,
+  scaleDocument,
   setCrop,
 } from "./doc";
 
@@ -120,6 +121,38 @@ describe("editor document helpers", () => {
     expect(bottom.nodes[1].box.y).toBe(60);
     expect(alignNodes(withTwo, [first.id], "left")).toBe(withTwo);
   });
+});
+
+it("scales overlay annotations into source pixels", () => {
+  const overlay = emptyDocument("overlay", 100, 50);
+  const rect = buildNode(
+    "rect",
+    { start: { x: 10, y: 10 }, end: { x: 50, y: 30 }, square: false },
+    overlay,
+    defaultStyle({ strokeWidth: 2 }),
+  )!;
+  const arrow = buildNode(
+    "arrow",
+    { start: { x: 20, y: 20 }, end: { x: 60, y: 40 }, square: false },
+    overlay,
+    defaultStyle(),
+  )!;
+  const withEffects = {
+    ...overlay,
+    nodes: [rect, arrow],
+    effects: [{ effect: "blur" as const, box: { x: 5, y: 5, width: 20, height: 10 }, radius: 8 }],
+  };
+  const scaled = scaleDocument(withEffects, 2, 2, 200, 100);
+  expect(scaled.width).toBe(200);
+  expect(scaled.height).toBe(100);
+  expect(scaled.nodes[0].box).toEqual({ x: 20, y: 20, width: 80, height: 40 });
+  expect(scaled.nodes[1].box).toEqual({ x: 40, y: 40, width: 80, height: 40 });
+  if (scaled.nodes[1].kind === "line" || scaled.nodes[1].kind === "arrow") {
+    // Points stay local to the node box; only the box scales.
+    expect(scaled.nodes[1].points).toEqual([0, 0, 80, 40]);
+  }
+  expect(scaled.effects[0].effect).toBe("blur");
+  if (scaled.effects[0].effect === "blur") expect(scaled.effects[0].radius).toBe(16);
 });
 
 function addNodeForTest(node: import("./types").EditorNode) {

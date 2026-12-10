@@ -220,10 +220,10 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
         </Section>
 
         <Section title="About">
-          <Row label="ScreenX" hint={appInfo ? `v${appInfo.version} · ${appInfo.os} ${appInfo.arch}` : "Prototype"}>
+          <Row label="ScreenX" hint={appInfo ? `v${appInfo.version} · ${appInfo.os} ${appInfo.arch}` : "Desktop"}>
             <span className="flex items-center gap-1.5 text-[11.5px] text-subtle">
               <Info className="size-3.5" aria-hidden />
-              Prototype
+              Desktop
             </span>
           </Row>
           <Row label="Data folder" hint="Captures, thumbnails, drafts, models, logs.">

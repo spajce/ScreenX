@@ -1,7 +1,10 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { Pencil } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../../lib/bridge";
+import { scaleDocument } from "../editor/doc";
+import { renderAnnotations } from "../editor/render";
 import type { FramePayload, OverlayMode, Rect, WindowPayload } from "../../lib/types";
 import {
   buildSnapLines,
@@ -17,6 +20,7 @@ import {
   type Handle,
   type SnapLines,
 } from "./geometry";
+import { CaptureAnnotator, type CaptureAnnotatorHandle } from "./CaptureAnnotator";
 import { Loupe } from "./Loupe";
 
 interface Point {
@@ -56,8 +60,16 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
   const [color, setColor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const routeParams = useMemo(() => new URLSearchParams(location.hash.slice(1)), []);
+  const demoAnnotate = routeParams.get("annodemo") === "1";
+  const [annotating, setAnnotating] = useState(
+    routeParams.get("annotate") === "1" || demoAnnotate,
+  );
+  const [annotationCount, setAnnotationCount] = useState(0);
 
   const dragRef = useRef<Drag | null>(null);
+  const annotatorRef = useRef<CaptureAnnotatorHandle | null>(null);
+  const autoCommittedRef = useRef(false);
   const sampleRef = useRef(0);
 
   const bounds = useMemo(
@@ -79,7 +91,14 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
         setWindows(list);
         const nextMode: OverlayMode = loaded.mode === "last" ? "region" : loaded.mode;
         setMode(nextMode);
-        if (nextMode === "monitor") {
+        if (demoAnnotate) {
+          setSelection({
+            x: Math.round(loaded.monitor.width * 0.18),
+            y: Math.round(loaded.monitor.height * 0.22),
+            width: Math.round(loaded.monitor.width * 0.5),
+            height: Math.round(loaded.monitor.height * 0.42),
+          });
+        } else if (nextMode === "monitor") {
           setSelection({
             x: 0,
             y: 0,
@@ -102,25 +121,45 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
     return () => {
       alive = false;
     };
-  }, [monitorId]);
+  }, [demoAnnotate, monitorId]);
 
   const cancel = useCallback(() => {
     void api.overlayCancel().catch(() => undefined);
   }, []);
 
-  const commit = useCallback((intent: "editor" | "pin" | null = null) => {
-    if (!frame || !selection || busy) return;
-    if (selection.width < MIN_SIZE || selection.height < MIN_SIZE) return;
-    setBusy(true);
-    const scaleX = frame.width / Math.max(1, frame.monitor.width);
-    const scaleY = frame.height / Math.max(1, frame.monitor.height);
-    api
-      .overlayCommit(monitorId, toPhysical(selection, scaleX, scaleY), intent)
-      .catch((reason: unknown) => {
+  const commit = useCallback(
+    (intent: "editor" | "pin" | null = null) => {
+      if (!frame || !selection || busy) return;
+      if (selection.width < MIN_SIZE || selection.height < MIN_SIZE) return;
+      setBusy(true);
+      const scaleX = frame.width / Math.max(1, frame.monitor.width);
+      const scaleY = frame.height / Math.max(1, frame.monitor.height);
+      const rect = toPhysical(selection, scaleX, scaleY);
+
+      let document: string | null = null;
+      let overlayPng: string | null = null;
+      if (rect.width > 0 && rect.height > 0) {
+        const snapshot = annotatorRef.current?.snapshot() ?? null;
+        if (snapshot && snapshot.width > 0 && snapshot.height > 0) {
+          const scaled = scaleDocument(
+            snapshot,
+            rect.width / snapshot.width,
+            rect.height / snapshot.height,
+            rect.width,
+            rect.height,
+          );
+          document = JSON.stringify(scaled);
+          overlayPng = renderAnnotations(scaled).toDataURL("image/png");
+        }
+      }
+
+      api.overlayCommit(monitorId, rect, intent, document, overlayPng).catch((reason: unknown) => {
         setBusy(false);
         setError(reason instanceof Error ? reason.message : String(reason));
       });
-  }, [busy, frame, monitorId, selection]);
+    },
+    [annotating, busy, frame, monitorId, selection],
+  );
 
   const sampleColor = useCallback(
     (point: Point) => {
@@ -150,7 +189,8 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        cancel();
+        if (annotating) setAnnotating(false);
+        else cancel();
         return;
       }
       if (event.key === "Enter") {
@@ -164,6 +204,11 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
       }
       if (event.key.toLowerCase() === "a") {
         event.preventDefault();
+        if (selection) setAnnotating((current) => !current);
+        return;
+      }
+      if (event.key.toLowerCase() === "e") {
+        event.preventDefault();
         commit("editor");
         return;
       }
@@ -175,6 +220,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
       const digit = MODES.find((entry) => entry.key === event.key);
       if (digit) {
         event.preventDefault();
+        setAnnotating(false);
         setMode(digit.mode);
         if (digit.mode === "monitor" && frame) {
           setSelection({
@@ -209,7 +255,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [bounds, cancel, commit, copyColor, frame, selection]);
+  }, [annotating, bounds, cancel, commit, copyColor, frame, selection]);
 
   const point = (event: { clientX: number; clientY: number }): Point => ({
     x: Math.max(0, Math.min(bounds.width, event.clientX)),
@@ -217,7 +263,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
   });
 
   const beginDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!frame || busy) return;
+    if (!frame || busy || annotating) return;
     const at = point(event);
     const drag = dragRef.current;
     if (drag) return;
@@ -285,11 +331,21 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
   };
 
   const selectMode = (next: OverlayMode) => {
+    setAnnotating(false);
     setMode(next);
     if (next === "monitor" && frame) {
       setSelection({ x: 0, y: 0, width: frame.monitor.width, height: frame.monitor.height });
     }
   };
+
+  useEffect(() => {
+    if (!demoAnnotate || !frame || !selection || autoCommittedRef.current) return;
+    const timer = window.setTimeout(() => {
+      autoCommittedRef.current = true;
+      commit();
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [commit, demoAnnotate, frame, selection]);
 
   const physical = frame && selection ? toPhysical(
     selection,
@@ -334,11 +390,11 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
             height: selection.height,
             boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.45)",
             border: "1px solid rgba(76, 141, 255, 0.9)",
-            cursor: "move",
+            cursor: annotating ? "default" : "move",
           }}
         >
           <span className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
-          {HANDLES.map((handle) => (
+          {annotating ? null : HANDLES.map((handle) => (
             <span
               key={handle.handle}
               role="presentation"
@@ -364,6 +420,18 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
       ) : (
         <div className="absolute inset-0 bg-black/45" />
       )}
+
+      {selection && !busy ? (
+        <CaptureAnnotator
+          key={`${selection.x}:${selection.y}:${selection.width}:${selection.height}`}
+          ref={annotatorRef}
+          selection={selection}
+          active={annotating}
+          demo={demoAnnotate}
+          onCountChange={setAnnotationCount}
+          onExit={() => setAnnotating(false)}
+        />
+      ) : null}
 
       {mode === "window" && hover ? (
         <div
@@ -416,6 +484,23 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
           <span className="mx-1 h-4 w-px bg-line" />
           <button
             type="button"
+            onClick={() => setAnnotating((current) => !current)}
+            disabled={busy || !selection}
+            title="Annotate the selection before capturing (A)"
+            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+              annotating
+                ? "bg-accent text-accent-ink"
+                : "text-muted hover:bg-raised hover:text-fg"
+            }`}
+          >
+            <Pencil size={11} strokeWidth={2} />
+            {annotating
+              ? `Annotating${annotationCount ? ` ${annotationCount}` : ""}`
+              : `Annotate${annotationCount ? ` ${annotationCount}` : ""} A`}
+          </button>
+          <span className="mx-1 h-4 w-px bg-line" />
+          <button
+            type="button"
             onClick={() => commit()}
             disabled={busy || !selection}
             className="rounded-full bg-fg/10 px-2.5 py-1 text-[11px] font-medium text-fg transition-colors hover:bg-fg/15 disabled:opacity-40"
@@ -427,8 +512,10 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
 
       <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2">
         <span className="rounded-full border border-line/70 bg-surface/90 px-3 py-1 text-[11px] text-muted shadow-lg backdrop-blur">
-          {selection
-            ? "Enter capture · C copy color · Esc cancel"
+          {annotating
+            ? "Draw inside the selection · Enter captures · Esc hides (keeps) annotations"
+            : selection
+            ? "Enter capture · A annotate · C copy color · Esc cancel"
             : mode === "window"
               ? "Click a window · Esc cancel"
               : "Drag to select · 1 region · 2 window · 3 monitor · Esc cancel"}

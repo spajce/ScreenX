@@ -196,6 +196,38 @@ pub fn run() {
                         }
                     }
                 }
+                if std::env::var_os("SCREENX_PREVIEW_ON_START").is_some() {
+                    let state = app.state::<AppState>();
+                    let images_only = std::env::var_os("SCREENX_PREVIEW_KIND")
+                        .is_some_and(|value| value == "image");
+                    let index: usize = std::env::var("SCREENX_PREVIEW_INDEX")
+                        .ok()
+                        .and_then(|value| value.parse().ok())
+                        .unwrap_or(0);
+                    if let Ok(rows) = state.history.list("", 50)
+                        && let Some(row) = rows
+                            .iter()
+                            .filter(|row| {
+                                std::path::Path::new(&row.file_path).is_file()
+                                    && (!images_only
+                                        || row.kind == screenx_store::CaptureKind::Image)
+                            })
+                            .nth(index)
+                    {
+                        let id = row.id.clone();
+                        let handle = app.handle().clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(1200));
+                            if let Some(window) = handle.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                                let script = format!("window.location.hash = 'preview={id}';");
+                                let _ = window.eval(&script);
+                            }
+                            tracing::info!(capture = %id, "preview dev hook opened");
+                        });
+                    }
+                }
             }
             Ok(())
         })
@@ -221,6 +253,7 @@ pub fn run() {
             commands::monitors_list,
             commands::history_list,
             commands::history_delete,
+            commands::preview_asset,
             commands::settings_get,
             commands::settings_set,
             capture::begin_capture,

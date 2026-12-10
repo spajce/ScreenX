@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Manager, State};
 
 use screenx_capture::{MonitorInfo, list_monitors};
 use screenx_store::CaptureSummary;
@@ -66,6 +66,54 @@ pub fn history_list(
 #[tauri::command]
 pub fn history_delete(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.history.soft_delete(&id).map_err(AppError::from)
+}
+
+/// Assets the webview may display: copies (or hard-links) the original into
+/// the app cache because the asset protocol is scoped to `$CACHE/**` only.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewAsset {
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[tauri::command]
+pub fn preview_asset(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<PreviewAsset, AppError> {
+    let row = state.history.get(&id).map_err(AppError::from)?;
+    let source = std::path::PathBuf::from(&row.file_path);
+    if !source.is_file() {
+        return Err(AppError::new(
+            "NOT_FOUND",
+            "This capture's file is missing.",
+            Some("It may have been moved or deleted outside ScreenX."),
+        ));
+    }
+    let directory = app
+        .path()
+        .app_cache_dir()
+        .map_err(AppError::from)?
+        .join("preview");
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| AppError::other(format!("cannot create the preview cache: {error}")))?;
+    let extension = source
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("png");
+    let staged = directory.join(format!("{id}.{extension}"));
+    if !staged.exists() && std::fs::hard_link(&source, &staged).is_err() {
+        std::fs::copy(&source, &staged)
+            .map_err(|error| AppError::other(format!("cannot stage the preview: {error}")))?;
+    }
+    Ok(PreviewAsset {
+        path: staged.display().to_string(),
+        width: row.width,
+        height: row.height,
+    })
 }
 
 #[tauri::command]

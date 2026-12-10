@@ -46,6 +46,12 @@ export interface HistoryQuery {
   offset?: number;
 }
 
+export interface PreviewAsset {
+  path: string;
+  width: number;
+  height: number;
+}
+
 export interface AppInfo {
   version: string;
   os: string;

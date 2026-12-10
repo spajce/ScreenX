@@ -5,6 +5,7 @@ import {
   Camera,
   Check,
   Copy,
+  Eye,
   Film,
   FileText,
   Image as ImageIcon,
@@ -20,6 +21,7 @@ import type { CaptureKind, CaptureSummary } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 import { Segmented } from "../../components/ui/Segmented";
 import { Kbd } from "../../components/ui/Kbd";
+import { CaptureViewer } from "./CaptureViewer";
 
 type KindFilter = CaptureKind | "all";
 
@@ -58,12 +60,12 @@ function Thumb({ item }: { item: CaptureSummary }) {
 function Row({
   item,
   selected,
-  onSelect,
+  onPreview,
   onDeleted,
 }: {
   item: CaptureSummary;
   selected: boolean;
-  onSelect: () => void;
+  onPreview: () => void;
   onDeleted: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -107,14 +109,14 @@ function Row({
       tabIndex={0}
       aria-pressed={selected}
       aria-label={`${fileName(item.path)}, ${formatDimensions(item.width, item.height)}`}
-      onClick={onSelect}
+      onClick={onPreview}
       onDoubleClick={() => {
         if (item.kind === "image") void api.editorOpen(item.id).catch(() => undefined);
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onSelect();
+          onPreview();
         }
       }}
       className={clsx(
@@ -156,6 +158,18 @@ function Row({
               : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
           )}
         >
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(event) => {
+              event.stopPropagation();
+              onPreview();
+            }}
+            aria-label="Preview capture"
+            title="Preview"
+          >
+            <Eye className="size-3.5" />
+          </Button>
           {item.kind === "image" ? (
             <Button
               variant="ghost"
@@ -222,6 +236,7 @@ export function HistoryPage({
   const [items, setItems] = useState<CaptureSummary[] | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<CaptureSummary | null>(null);
   const debounced = useDebounced(query, 120);
 
   async function load(kindValue: KindFilter, queryValue: string) {
@@ -233,6 +248,30 @@ export function HistoryPage({
       setError(cause instanceof AppError ? cause : new AppError({ code: "UNKNOWN", message: String(cause) }));
     }
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    const openFromHash = () => {
+      const previewId = new URLSearchParams(window.location.hash.slice(1)).get("preview");
+      if (!previewId) return;
+      api
+        .history({ query: "", limit: 200 })
+        .then((list) => {
+          const found = list.find((entry) => entry.id === previewId);
+          if (!cancelled && found) {
+            setSelected(found.id);
+            setViewer(found);
+          }
+        })
+        .catch(() => undefined);
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("hashchange", openFromHash);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -327,8 +366,14 @@ export function HistoryPage({
                 key={item.id}
                 item={item}
                 selected={selected === item.id}
-                onSelect={() => setSelected(selected === item.id ? null : item.id)}
-                onDeleted={() => void load(kind, debounced)}
+                onPreview={() => {
+                  setSelected(item.id);
+                  setViewer(item);
+                }}
+                onDeleted={() => {
+                  setViewer(null);
+                  void load(kind, debounced);
+                }}
               />
             ))}
           </div>
@@ -342,6 +387,17 @@ export function HistoryPage({
         </span>
         <span className="font-mono">{items?.length ? formatBytes(totalBytes) : "—"}</span>
       </footer>
+
+      {viewer ? (
+        <CaptureViewer
+          item={viewer}
+          onClose={() => setViewer(null)}
+          onOpenEditor={(id) => {
+            setViewer(null);
+            void api.editorOpen(id).catch(() => undefined);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

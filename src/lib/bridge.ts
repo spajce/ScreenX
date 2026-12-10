@@ -15,6 +15,7 @@ import type {
   MonitorInfo,
   OverlayMode,
   PinPayload,
+  PreviewAsset,
   RecordingResult,
   RecordingFormat,
   RecordingStatus,
@@ -118,6 +119,7 @@ export const api = {
       : mapped;
   },
   deleteCapture: (id: string) => call<void>("history_delete", { id }),
+  previewAsset: (id: string) => call<PreviewAsset>("preview_asset", { id }),
   getSettings: () => call<Settings>("settings_get"),
   setSettings: (settings: Settings) => call<Settings>("settings_set", { settings }),
 

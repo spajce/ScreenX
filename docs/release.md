@@ -30,8 +30,11 @@ pnpm tauri build --target universal-apple-darwin   # macOS universal
 | Windows | NSIS `.exe`, MSI; x86_64 |
 | Linux | `.deb`, `.rpm`, AppImage; x86_64 |
 
-FFmpeg ships as an LGPL sidecar (PLAN.md §11) from M3 onward; verify `licenses/ffmpeg/` exists in
-the bundle before shipping. The build must include the platform hardware encoder and the native
+FFmpeg ships as an LGPL sidecar (PLAN.md §11) staged into `Contents/Resources/ffmpeg/` by
+`scripts/bundle-ffmpeg.sh`, which `tauri build` runs from `beforeBuildCommand`; verify `ffmpeg`,
+`COPYING.LGPLv2.1`, and `NOTICE.txt` exist in the bundle before shipping (the staged directory is
+gitignored, so a clean checkout must build FFmpeg first). The app resolves the executable from
+`SCREENX_FFMPEG`, then the app-cache tools path, then the bundle. The build must include the platform hardware encoder and the native
 `aac` encoder used to mux the system-audio WAV; both are LGPL-compatible in our configuration
 (`--disable-gpl --disable-nonfree`). On macOS, sign the sidecar with the same Developer ID and
 hardened runtime, and keep `com.apple.security.device.audio-input` off (we capture system audio

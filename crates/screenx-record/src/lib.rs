@@ -24,6 +24,17 @@ pub enum RecordingFormat {
     Gif,
 }
 
+impl RecordingFormat {
+    /// MP4 is captured at 30 fps (a shareable 1080p frame rate); GIF keeps the
+    /// smaller 15 fps budget because palette quantization is the bottleneck.
+    pub fn frame_rate(self) -> u32 {
+        match self {
+            Self::Mp4 => 30,
+            Self::Gif => 15,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EncoderSettings {
     pub video_bitrate_kbps: u32,

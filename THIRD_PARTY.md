@@ -80,10 +80,12 @@ rxing 0.9.4 (Apache-2.0), arboard 3.7.0, enigo 0.6.1.
   reproduces the build into the app cache (`tools/ffmpeg/bin/ffmpeg`). The camera bubble runs inside
   this child process; it is not linked into the app.
 - At runtime, `screenx-record` invokes the executable through a pipe and never links its libraries.
-  Resolution order: `SCREENX_FFMPEG`, the app cache build, then a bundle resource directory.
-- LGPL-2.1-or-later notice, FFmpeg copyright notice, and our build configuration are installed with
-  the app under `licenses/ffmpeg/`.
-- Source offer and relink instructions: `<repository>/docs/ffmpeg.md` once the build is finalized.
+  Resolution order: `SCREENX_FFMPEG`, the app cache build, then `Contents/Resources/ffmpeg/ffmpeg`.
+- `scripts/bundle-ffmpeg.sh` (run by `tauri build`) stages the executable plus
+  `COPYING.LGPLv2.1` and `NOTICE.txt` into `Contents/Resources/ffmpeg/`; the LGPL text is also
+  tracked at `vendor/ffmpeg/COPYING.LGPLv2.1` so the bundle always carries a notice.
+- Source offer and relink instructions: the NOTICE names the exact release tag and build flags;
+  `scripts/build-ffmpeg.sh` reproduces the binary from source.
 - H.264 encoding uses platform hardware encoders (`h264_videotoolbox`, `h264_mf`, `h264_vaapi`,
   `h264_nvenc`) or `mpeg4` fallback — never GPL `libx264`.
 

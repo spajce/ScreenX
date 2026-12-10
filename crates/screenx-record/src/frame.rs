@@ -77,16 +77,18 @@ pub fn crop_and_scale(frame: &VideoFrame, crop: Rect, max_edge: u32) -> Result<S
 
     let longest = crop_width.max(crop_height);
     if longest <= max_edge {
-        return Ok(ScaledFrame {
+        return Ok(trim_to_even(ScaledFrame {
             width: crop_width,
             height: crop_height,
             rgba,
-        });
+        }));
     }
 
     let ratio = max_edge as f32 / longest as f32;
-    let scaled_width = ((crop_width as f32 * ratio).round() as u32).max(2);
-    let scaled_height = ((crop_height as f32 * ratio).round() as u32).max(2);
+    // Even dimensions keep H.264 (yuv420p) happy for every frame, not just
+    // the first one.
+    let scaled_width = (((crop_width as f32 * ratio).round() as u32).max(2)) & !1;
+    let scaled_height = (((crop_height as f32 * ratio).round() as u32).max(2)) & !1;
     let image = image::RgbaImage::from_raw(crop_width, crop_height, rgba)
         .ok_or_else(|| ScreenxError::Capture("crop buffer was the wrong length".into()))?;
     let resized = image::imageops::resize(

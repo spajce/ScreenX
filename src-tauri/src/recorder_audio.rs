@@ -22,6 +22,7 @@ pub struct AudioSink {
     format_tag: u16,
     bytes: u64,
     first_frame_ns: Option<i64>,
+    frames_written: u64,
 }
 
 /// What the mux step needs to know about the spooled audio.
@@ -46,6 +47,7 @@ impl AudioSink {
             format_tag: 1,
             bytes: 0,
             first_frame_ns: None,
+            frames_written: 0,
         })
     }
 
@@ -88,23 +90,56 @@ impl AudioSink {
         self.sample_rate = frame.sample_rate;
         self.channels = frame.channels;
         self.first_frame_ns.get_or_insert(frame.stream_time_ns);
+
+        let bytes_per_frame = u64::from(self.channels) * u64::from(self.bits_per_sample / 8).max(1);
+        let sample_frames = interleaved.len() as u64 / bytes_per_frame;
+
+        // A busy video loop can delay audio packets; pad the missing span with
+        // silence so the track keeps wall-clock length and stays in sync.
+        if let Some(start) = self.first_frame_ns {
+            let elapsed_ns = (frame.stream_time_ns - start).max(0) as f64;
+            let expected =
+                (elapsed_ns / 1_000_000_000.0 * f64::from(self.sample_rate)).round() as u64;
+            let missing = expected.saturating_sub(self.frames_written);
+            if missing > 1 && missing < u64::from(self.sample_rate) * 5 {
+                let silence = vec![0u8; (missing * bytes_per_frame) as usize];
+                if self.pcm.write_all(&silence).is_err() {
+                    return false;
+                }
+                self.bytes += silence.len() as u64;
+                self.frames_written += missing;
+            }
+        }
+
         if self.pcm.write_all(&interleaved).is_err() {
             return false;
         }
         self.bytes += interleaved.len() as u64;
+        self.frames_written += sample_frames;
         true
     }
 
     /// Finish the spool and return a playable WAV. `video_start_ns` lets us pad
     /// or trim the head so the first audible sample lines up with the first
     /// video frame.
-    pub fn finish(mut self, video_start_ns: Option<i64>) -> std::io::Result<Option<AudioTrack>> {
+    pub fn finish(
+        mut self,
+        video_start_ns: Option<i64>,
+        total: Option<std::time::Duration>,
+    ) -> std::io::Result<Option<AudioTrack>> {
         if self.bytes == 0 {
             let _ = std::fs::remove_file(&self.pcm_path);
             return Ok(None);
         }
         self.pcm.flush()?;
         drop(self.pcm);
+        tracing::info!(
+            bytes = self.bytes,
+            sample_rate = self.sample_rate,
+            channels = self.channels,
+            frames = self.frames_written,
+            "system audio spooled"
+        );
 
         let mut data = std::fs::read(&self.pcm_path)?;
         let bytes_per_frame = u64::from(self.channels) * u64::from(self.bits_per_sample / 8).max(1);
@@ -124,6 +159,19 @@ impl AudioSink {
                 if frame_aligned < data.len() {
                     data.drain(0..frame_aligned);
                 }
+            }
+        }
+
+        // ScreenCaptureKit can stop delivering audio before the recording
+        // stops; pad the tail so the WAV still spans the whole clip.
+        if let Some(total) = total {
+            let bytes_per_frame =
+                self.channels as usize * (self.bits_per_sample / 8).max(1) as usize;
+            let target =
+                (total.as_nanos() as f64 / 1_000_000_000.0 * f64::from(self.sample_rate)) as usize;
+            let current = data.len() / bytes_per_frame.max(1);
+            if target > current + 1 {
+                data.resize(target * bytes_per_frame, 0);
             }
         }
 
@@ -194,7 +242,7 @@ mod tests {
         let dir = std::env::temp_dir().join("screenx-audio-test");
         let _ = std::fs::remove_dir_all(&dir);
         let sink = AudioSink::create(&dir, "clip").expect("create sink");
-        let track = sink.finish(None).expect("finish");
+        let track = sink.finish(None, None).expect("finish");
         assert!(track.is_none());
     }
 }

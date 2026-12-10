@@ -157,6 +157,7 @@ export const api = {
   copyColor: (hex: string) => call<void>("overlay_copy_color", { hex }),
   toastPayload: () => call<ToastPayload | null>("toast_payload"),
   recorderStatus: () => call<RecordingStatus>("recording_status"),
+  recordMonitor: (monitorId?: number) => call<RecordingStatus>("record_monitor", { monitorId }),
   recorderPause: (paused: boolean) => call<RecordingStatus>("recording_pause", { paused }),
   recorderStop: () => call<RecordingResult>("recording_stop"),
   recorderCancel: () => call<void>("recording_cancel"),

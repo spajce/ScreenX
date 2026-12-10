@@ -16,7 +16,8 @@ redact, pin, OCR, or record — without leaving the keyboard.
 > with shift-click or a marquee, drags snap to alignment guides, images keep their aspect on resize,
 > selections rotate from the inspector or a freeform handle, group resize handles scale a
 > multi-selection in place, keyboard focus rings everywhere, and gestures commit as single undo
-> steps. `P` floats the capture as a pin. `⌃⌥⌘4` records a region to MP4 with the hardware H.264
+> steps. `P` floats the capture as a pin. `⌃⌥⌘4` records a region — or a whole display from the
+> record bar — to MP4 with the hardware H.264
 > encoder (up to 5 minutes) or an animated GIF (up to 10 seconds, 800 px), both with a
 > pause/stop/cancel HUD, and files the clip in history. Scope, architecture, UX,
 > and milestones live in [PLAN.md](PLAN.md).
@@ -39,12 +40,14 @@ redact, pin, OCR, or record — without leaving the keyboard.
   shapes, arrows, pen, highlighter, text, step numbers, blur/pixelate redaction, magnifier, crop,
   image insert. Copy, save, or export at source resolution.
 - **Pin** — float a capture above other windows for reference.
-- **Record** — a region to MP4 through the platform hardware encoder (VideoToolbox today, up to
-  5 minutes) with system audio, or an animated GIF (≤ 10 s, 800 px) as an explicit option, with a
+- **Record** — a region or a whole display to MP4 through the platform hardware encoder
+  (VideoToolbox today, up to 5 minutes) with system audio and an optional camera bubble, or an
+  animated GIF (≤ 10 s, 800 px) as an explicit option, with a
   pause/stop/cancel HUD and history integration.
 - **Find again** — searchable local history with an in-app viewer (image zoom/pan, video and GIF
-  playback, trim recordings, Copy path, annotate, pin), including text recognized from screenshots.
-- **Tools** — background removal, OCR, QR scan/generate, color picker, resize/convert/thumbnail.
+  playback, trim recordings, Copy path, annotate, pin).
+- **Tools (M4)** — color picker, OCR, QR scan/generate, background removal, and image
+  resize/convert/thumbnail are the next milestone; nothing in this build claims them yet.
 
 Local-first by design: no account, no telemetry, and no network access unless you explicitly
 download a model, check for updates, or configure an upload destination.

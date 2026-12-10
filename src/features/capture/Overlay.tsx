@@ -1,5 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Camera, CameraOff, Circle, Pencil, Volume2, VolumeX } from "lucide-react";
+import { Camera, CameraOff, Circle, Monitor, Pencil, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../../lib/bridge";
@@ -475,6 +475,23 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
                 <Circle size={8} fill="currentColor" strokeWidth={0} aria-hidden />
                 Record
               </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setBusy(true);
+                  api.recordMonitor(monitorId).catch((reason: unknown) => {
+                    setBusy(false);
+                    setError(reason instanceof Error ? reason.message : String(reason));
+                  });
+                }}
+                disabled={busy}
+                aria-label="Record the whole display"
+                title="Record the whole display"
+                className="flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-40"
+              >
+                <Monitor size={12} />
+                Display
+              </button>
               {(["mp4", "gif"] as const).map((entry) => (
                 <button
                   key={entry}

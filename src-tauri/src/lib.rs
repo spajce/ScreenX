@@ -41,9 +41,11 @@ fn show_main(app: &AppHandle) {
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let capture = MenuItem::with_id(app, "capture", "Capture region…", true, None::<&str>)?;
     let record = MenuItem::with_id(app, "record", "Record region…", true, None::<&str>)?;
+    let record_monitor =
+        MenuItem::with_id(app, "record-monitor", "Record monitor…", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open ScreenX", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit ScreenX", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&capture, &record, &open, &quit])?;
+    let menu = Menu::with_items(app, &[&capture, &record, &record_monitor, &open, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("screenx")
         .menu(&menu)
@@ -57,6 +59,14 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "capture" => capture::begin(app.clone(), OverlayMode::Region),
             "record" => capture::begin(app.clone(), OverlayMode::Record),
+            "record-monitor" => {
+                let handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = record::record_monitor(handle, None).await {
+                        tracing::warn!(%error, "record monitor failed");
+                    }
+                });
+            }
             "open" => show_main(app),
             "quit" => app.exit(0),
             _ => {}
@@ -145,6 +155,32 @@ fn maybe_start_capture(app: &AppHandle) {
                     }
                     Err(error) => tracing::warn!(%error, "trim hook failed"),
                 }
+            }
+        });
+    }
+    if std::env::var_os("SCREENX_RECORD_MONITOR").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            match tauri::async_runtime::block_on(record::record_monitor(handle.clone(), None)) {
+                Ok(status) => tracing::info!(
+                    width = status.width,
+                    height = status.height,
+                    "monitor recording started"
+                ),
+                Err(error) => {
+                    tracing::warn!(%error, "monitor recording failed");
+                    return;
+                }
+            }
+            let secs = std::env::var("SCREENX_RECORD_SECS")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(3);
+            std::thread::sleep(std::time::Duration::from_secs(secs.max(1)));
+            match tauri::async_runtime::block_on(record::recording_stop(handle.clone())) {
+                Ok(result) => tracing::info!(path = %result.path, "monitor recording stopped"),
+                Err(error) => tracing::warn!(%error, "monitor recording stop failed"),
             }
         });
     }
@@ -296,6 +332,7 @@ pub fn run() {
             commands::settings_set,
             capture::begin_capture,
             record::recording_status,
+            record::record_monitor,
             record::recording_pause,
             record::recording_stop,
             record::recording_cancel,

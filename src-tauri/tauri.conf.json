@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm dev:web",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm build && bash scripts/bundle-ffmpeg.sh",
     "frontendDist": "../dist"
   },
   "app": {
@@ -28,7 +28,9 @@
       "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob:; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
       "assetProtocol": {
         "enable": true,
-        "scope": ["$CACHE/**"]
+        "scope": [
+          "$CACHE/**"
+        ]
       }
     }
   },
@@ -37,7 +39,7 @@
     "targets": "all",
     "category": "Utility",
     "shortDescription": "Screenshots and screen recording, without the friction.",
-    "longDescription": "Capture a region, mark it up, and share it — PNG, video, or GIF, with local-only history.",
+    "longDescription": "Capture a region, mark it up, and share it \u2014 PNG, video, or GIF, with local-only history.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -47,6 +49,9 @@
     ],
     "macOS": {
       "minimumSystemVersion": "13.0"
+    },
+    "resources": {
+      "resources/ffmpeg": "ffmpeg"
     }
   }
 }

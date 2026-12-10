@@ -19,8 +19,7 @@ use pinray::{
 use screenx_capture::MonitorInfo;
 use screenx_core::{Result, ScreenxError};
 use screenx_record::{
-    GIF_MAX_DURATION_SECS, GIF_MAX_EDGE, GifWriter, RecordingFormat, ScaledFrame, crop_and_scale,
-    trim_to_even,
+    GIF_MAX_DURATION_SECS, GIF_MAX_EDGE, GifWriter, RecordingFormat, crop_and_scale,
 };
 use screenx_store::{CaptureKind, CaptureMode, NewCapture};
 use serde::Serialize;
@@ -34,7 +33,6 @@ use crate::recorder_audio::AudioSink;
 use crate::state::AppState;
 
 const HUD_LABEL: &str = "recorder";
-const FRAMES_PER_SECOND: u32 = 15;
 const MP4_MAX_EDGE: u32 = 1920;
 const MP4_MAX_DURATION_SECS: u64 = 300;
 
@@ -255,6 +253,7 @@ pub fn start(
     format: RecordingFormat,
     audio: bool,
     camera: bool,
+    mode: CaptureMode,
 ) -> Result<RecordingStatus> {
     let state = app.state::<AppState>();
     if state.recording.is_busy() {
@@ -334,7 +333,7 @@ pub fn start(
                         };
                         let capture = NewCapture {
                             kind,
-                            mode: CaptureMode::Region,
+                            mode,
                             width,
                             height,
                             format: format_label(format).into(),
@@ -488,8 +487,11 @@ fn record_loop(
             width: rect.width,
             height: rect.height,
         }))
-        .frame_rate(Some(FRAMES_PER_SECOND))
-        .pixel_format(PixelFormat::Bgra8888);
+        .frame_rate(Some(format.frame_rate()))
+        .pixel_format(PixelFormat::Bgra8888)
+        // Audio shares this queue with video; a slow frame conversion must not
+        // drop system-audio packets, so keep a deep buffer.
+        .queue_depth(256);
     if audio {
         builder = builder.audio(AudioCapture::SystemMix);
     }
@@ -533,7 +535,7 @@ fn record_loop(
     let mut paused_total = Duration::ZERO;
     let mut last_tick_sec = u64::MAX;
     let mut pause_started: Option<Instant> = None;
-    let frame_duration = Duration::from_millis(u64::from((1000 / FRAMES_PER_SECOND).max(1)));
+    let frame_duration = Duration::from_millis(u64::from((1000 / format.frame_rate()).max(1)));
     let result: Result<Option<(PathBuf, u64, u64)>> = (|| {
         'stream: loop {
             if stop.load(Ordering::Relaxed) {
@@ -642,13 +644,6 @@ fn record_loop(
                     .unwrap_or(7);
                 last_write = Some(now);
                 if format == RecordingFormat::Mp4 {
-                    let even_frame = trim_to_even(ScaledFrame {
-                        width: *frame_width,
-                        height: *frame_height,
-                        rgba: std::mem::take(rgba),
-                    });
-                    *frame_width = even_frame.width;
-                    *frame_height = even_frame.height;
                     if mp4_encoder.is_none() {
                         let ffmpeg = ffmpeg.as_deref().ok_or_else(|| {
                             ScreenxError::Other("the MP4 encoder is not available".into())
@@ -656,25 +651,26 @@ fn record_loop(
                         mp4_encoder = Some(Mp4Encoder::spawn(
                             ffmpeg,
                             path,
-                            even_frame.width,
-                            even_frame.height,
+                            *frame_width,
+                            *frame_height,
+                            format.frame_rate(),
                         )?);
                     }
-                    // CFR input: FFmpeg timestamps every frame at 1/15 s, so a
+                    // CFR input: FFmpeg timestamps every frame at 1/fps s, so a
                     // slow event loop must be caught up with duplicates or the
                     // clip ends up shorter than the wall-clock recording.
-                    let target = (active_time.as_millis() as u64 * u64::from(FRAMES_PER_SECOND)
+                    let target = (active_time.as_millis() as u64 * u64::from(format.frame_rate())
                         / 1000)
                         .max(1);
                     let encoder = mp4_encoder.as_mut().expect("encoder was just created");
+                    // Catch fully up to the wall clock. Duplicating the latest
+                    // scaled frame is cheap compared to capture, and a slow
+                    // frame must not shorten the clip or drift against audio.
                     let mut burst = 0;
-                    loop {
-                        encoder.write_frame(&even_frame.rgba)?;
+                    while written < target && burst < 120 {
+                        encoder.write_frame(rgba)?;
                         written += 1;
                         burst += 1;
-                        if written >= target || burst >= 4 {
-                            break;
-                        }
                     }
                 } else {
                     if writer.is_none() {
@@ -682,7 +678,7 @@ fn record_loop(
                             path,
                             *frame_width,
                             *frame_height,
-                            FRAMES_PER_SECOND,
+                            format.frame_rate(),
                         )?);
                     }
                     let gif = writer.as_mut().expect("writer was just created");
@@ -705,16 +701,18 @@ fn record_loop(
                 Some(encoder) if cancel.load(Ordering::Relaxed) || encoder.frames() == 0 => {
                     encoder.abort();
                     if let Some(sink) = audio_sink.take()
-                        && let Ok(Some(track)) = sink.finish(None)
+                        && let Ok(Some(track)) = sink.finish(None, None)
                     {
                         let _ = std::fs::remove_file(&track.wav_path);
                     }
                     Ok(None)
                 }
                 Some(encoder) => {
+                    let frames_written = encoder.frames();
+                    tracing::debug!(frames_written, "mp4 encoder closing");
                     let (finished, mut bytes) = encoder.finish()?;
                     if let Some(sink) = audio_sink.take() {
-                        match sink.finish(first_video_ns) {
+                        match sink.finish(first_video_ns, Some(started.elapsed())) {
                             Ok(Some(track)) => {
                                 let ffmpeg = ffmpeg.as_deref().ok_or_else(|| {
                                     ScreenxError::Other(
@@ -764,6 +762,60 @@ fn record_loop(
     crate::camera::stop_quietly(&camera_feed);
     let _ = app;
     result
+}
+
+/// Records one whole display without opening the overlay. The rect is the
+/// monitor's physical bounds, so the clip matches what the display shows.
+#[tauri::command]
+pub async fn record_monitor(
+    app: AppHandle,
+    monitor_id: Option<u32>,
+) -> std::result::Result<RecordingStatus, crate::error::AppError> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::capture::close(&handle);
+        let monitors = screenx_capture::list_monitors().map_err(crate::error::AppError::from)?;
+        let monitor = monitor_id
+            .and_then(|id| monitors.iter().find(|monitor| monitor.id == id).cloned())
+            .or_else(|| {
+                let cursor = handle.cursor_position().ok()?;
+                let x = cursor.x.round() as i32;
+                let y = cursor.y.round() as i32;
+                monitors
+                    .iter()
+                    .find(|monitor| {
+                        let right = monitor.x + monitor.width as i32;
+                        let bottom = monitor.y + monitor.height as i32;
+                        x >= monitor.x && x < right && y >= monitor.y && y < bottom
+                    })
+                    .cloned()
+            })
+            .or_else(|| monitors.first().cloned())
+            .ok_or_else(|| crate::error::AppError::other("No display is available to record."))?;
+        let scale = if monitor.scale_factor > 0.0 {
+            monitor.scale_factor
+        } else {
+            1.0
+        };
+        let rect = screenx_core::Rect {
+            x: (f64::from(monitor.x) * f64::from(scale)).round() as i32,
+            y: (f64::from(monitor.y) * f64::from(scale)).round() as i32,
+            width: ((f64::from(monitor.width) * f64::from(scale)).round() as u32).max(2),
+            height: ((f64::from(monitor.height) * f64::from(scale)).round() as u32).max(2),
+        };
+        start(
+            handle,
+            monitor,
+            rect,
+            RecordingFormat::Mp4,
+            true,
+            false,
+            CaptureMode::Monitor,
+        )
+        .map_err(crate::error::AppError::from)
+    })
+    .await
+    .map_err(|error| crate::error::AppError::other(format!("recorder thread: {error}")))?
 }
 
 #[tauri::command]

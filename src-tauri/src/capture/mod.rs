@@ -8,6 +8,7 @@ mod clipboard;
 mod overlay;
 
 pub(crate) use clipboard::copy_image;
+pub(crate) use overlay::close;
 pub(crate) use overlay::show_toast;
 pub(crate) mod save;
 
@@ -315,6 +316,7 @@ fn auto_record(app: &AppHandle) {
                 recording_format,
                 std::env::var("SCREENX_RECORD_AUDIO").as_deref() != Ok("0"),
                 std::env::var("SCREENX_RECORD_CAMERA").as_deref() == Ok("1"),
+                screenx_store::CaptureMode::Region,
             ) {
                 tracing::warn!(%error, "auto record start failed");
             }
@@ -794,6 +796,7 @@ pub async fn overlay_commit(
                         recording_format,
                         audio.unwrap_or(true),
                         camera.unwrap_or(false),
+                        screenx_store::CaptureMode::Region,
                     ) {
                         tracing::warn!(%error, "could not start recording");
                         let _ = start_app.emit_to(

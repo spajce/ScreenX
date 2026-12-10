@@ -57,41 +57,42 @@ pub struct Mp4Encoder {
 }
 
 impl Mp4Encoder {
-    pub fn spawn(ffmpeg: &Path, path: &Path, width: u32, height: u32) -> Result<Self> {
+    pub fn spawn(ffmpeg: &Path, path: &Path, width: u32, height: u32, fps: u32) -> Result<Self> {
         if width < 2 || height < 2 {
             return Err(ScreenxError::InvalidInput(
                 "the recording area is too small".into(),
             ));
         }
+        let mut args: Vec<String> = vec![
+            "-hide_banner".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-y".into(),
+            "-f".into(),
+            "rawvideo".into(),
+            "-pix_fmt".into(),
+            "rgba".into(),
+            "-s".into(),
+            format!("{width}x{height}"),
+            "-r".into(),
+            fps.to_string(),
+            "-i".into(),
+            "-".into(),
+            "-an".into(),
+            "-c:v".into(),
+            VIDEO_CODEC.into(),
+            "-allow_sw".into(),
+            "1".into(),
+            "-b:v".into(),
+            BITRATE.into(),
+            "-pix_fmt".into(),
+            "yuv420p".into(),
+            "-movflags".into(),
+            "+faststart".into(),
+        ];
+        args.push(path.display().to_string());
         let mut child = Command::new(ffmpeg)
-            .args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgba",
-                "-s",
-                &format!("{width}x{height}"),
-                "-r",
-                "15",
-                "-i",
-                "-",
-                "-an",
-                "-c:v",
-                VIDEO_CODEC,
-                "-allow_sw",
-                "1",
-                "-b:v",
-                BITRATE,
-                "-pix_fmt",
-                "yuv420p",
-                "-movflags",
-                "+faststart",
-            ])
-            .arg(path)
+            .args(&args)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -141,6 +142,12 @@ impl Mp4Encoder {
             .child
             .wait()
             .map_err(|error| ScreenxError::Other(format!("wait for the encoder: {error}")))?;
+        tracing::debug!(
+            frames = self.frames,
+            ?status,
+            path = %self.path.display(),
+            "mp4 encoder finished"
+        );
         if !status.success() {
             let _ = std::fs::remove_file(&self.path);
             return Err(ScreenxError::Other(format!(

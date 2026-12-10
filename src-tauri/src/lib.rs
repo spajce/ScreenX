@@ -2,6 +2,7 @@ mod capture;
 mod commands;
 mod editor;
 mod error;
+mod mp4;
 mod pin;
 mod record;
 mod settings;

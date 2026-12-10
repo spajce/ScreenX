@@ -80,6 +80,8 @@ export interface Rect {
 
 export type OverlayMode = "region" | "window" | "monitor" | "fullscreen" | "last" | "record";
 
+export type RecordingFormat = "mp4" | "gif";
+
 export interface FramePayload {
   captureId: string;
   monitor: MonitorInfo;
@@ -98,6 +100,7 @@ export interface RecordingStatus {
   frames: number;
   width: number;
   height: number;
+  format: RecordingFormat | "";
 }
 
 export interface RecordingResult {

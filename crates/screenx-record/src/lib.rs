@@ -5,7 +5,7 @@ use screenx_core::{Result, ScreenxError, Size};
 pub mod frame;
 pub mod gif_writer;
 
-pub use frame::{ScaledFrame, crop_and_scale};
+pub use frame::{ScaledFrame, crop_and_scale, trim_to_even};
 pub use gif_writer::GifWriter;
 
 pub const MAX_DURATION_SECS: u64 = 30 * 60;

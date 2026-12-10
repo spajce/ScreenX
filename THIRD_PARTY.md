@@ -34,6 +34,7 @@ Shipped in the current build (versions are pinned by `Cargo.lock`):
 | xcap | 0.9.11 | Apache-2.0 | attribution only |
 | image | 0.25.10 | MIT OR Apache-2.0 | attribution only |
 | pinray | 0.2.9 | MIT | attribution only |
+| FFmpeg | 7.1.1 (LGPL build) | LGPL-2.1-or-later | sidecar executable only; not distributed in the repo; build script + notice |
 | gif | 0.14.2 | MIT OR Apache-2.0 | attribution only |
 | rusqlite (bundled SQLite 3.x) | 0.43.0 | MIT | SQLite public-domain notice in About |
 | serde / serde_json | 1.x | Apache-2.0 OR MIT | attribution only |
@@ -71,8 +72,13 @@ rxing 0.9.4 (Apache-2.0), arboard 3.7.0, enigo 0.6.1.
 
 ## 4. FFmpeg (LGPL sidecar)
 
-- Built by us: `./configure --disable-gpl --disable-nonfree --disable-libx264 --disable-doc --enable-shared`.
-- Shipped as a separate executable; `screenx-record` invokes it, never links its libraries statically.
+- Built by us from the FFmpeg n7.1.1 source tar: `./configure --prefix=... --disable-gpl
+  --disable-nonfree --disable-doc --disable-debug --disable-network --disable-avdevice
+  --disable-postproc --disable-ffplay --disable-autodetect --enable-videotoolbox
+  --enable-audiotoolbox`, then `make && make install`. `scripts/build-ffmpeg.sh` reproduces the
+  build into the app cache (`tools/ffmpeg/bin/ffmpeg`).
+- At runtime, `screenx-record` invokes the executable through a pipe and never links its libraries.
+  Resolution order: `SCREENX_FFMPEG`, the app cache build, then a bundle resource directory.
 - LGPL-2.1-or-later notice, FFmpeg copyright notice, and our build configuration are installed with
   the app under `licenses/ffmpeg/`.
 - Source offer and relink instructions: `<repository>/docs/ffmpeg.md` once the build is finalized.

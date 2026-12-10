@@ -16,6 +16,7 @@ import type {
   OverlayMode,
   PinPayload,
   RecordingResult,
+  RecordingFormat,
   RecordingStatus,
   Rect,
   Settings,
@@ -129,8 +130,16 @@ export const api = {
     intent: "editor" | "pin" | null = null,
     document: string | null = null,
     overlayPng: string | null = null,
+    format: RecordingFormat | null = null,
   ) =>
-    call<CommitResult>("overlay_commit", { monitorId, rect, intent, document, overlayPng }),
+    call<CommitResult>("overlay_commit", {
+      monitorId,
+      rect,
+      intent,
+      document,
+      overlayPng,
+      format,
+    }),
   overlayCancel: () => call<void>("overlay_cancel"),
   overlayColor: (monitorId: number, x: number, y: number) =>
     call<string>("overlay_color", { monitorId, x, y }),

@@ -303,8 +303,12 @@ fn auto_record(app: &AppHandle) {
             height: 640,
         };
         let start_app = handle.clone();
+        let recording_format = match std::env::var("SCREENX_RECORD_FORMAT").as_deref() {
+            Ok("gif") => screenx_record::RecordingFormat::Gif,
+            _ => screenx_record::RecordingFormat::Mp4,
+        };
         let _ = handle.run_on_main_thread(move || {
-            if let Err(error) = crate::record::start(start_app, monitor, rect) {
+            if let Err(error) = crate::record::start(start_app, monitor, rect, recording_format) {
                 tracing::warn!(%error, "auto record start failed");
             }
         });
@@ -736,6 +740,7 @@ pub async fn overlay_commit(
     intent: Option<CaptureIntent>,
     document: Option<String>,
     overlay_png: Option<String>,
+    format: Option<String>,
 ) -> Result<CommitResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         overlay::close(&app);
@@ -756,6 +761,10 @@ pub async fn overlay_commit(
             ..
         } = session;
 
+        let recording_format = match format.as_deref() {
+            Some("gif") => screenx_record::RecordingFormat::Gif,
+            _ => screenx_record::RecordingFormat::Mp4,
+        };
         let annotations = document
             .filter(|json| !json.trim().is_empty())
             .map(|json| (json, overlay_png));
@@ -768,8 +777,12 @@ pub async fn overlay_commit(
                 let monitor = frame.monitor.clone();
                 let start_app = app.clone();
                 let started = app.run_on_main_thread(move || {
-                    if let Err(error) = crate::record::start(start_app.clone(), monitor, selection)
-                    {
+                    if let Err(error) = crate::record::start(
+                        start_app.clone(),
+                        monitor,
+                        selection,
+                        recording_format,
+                    ) {
                         tracing::warn!(%error, "could not start recording");
                         let _ = start_app.emit_to(
                             EventTarget::labeled("main"),

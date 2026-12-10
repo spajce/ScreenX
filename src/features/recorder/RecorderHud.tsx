@@ -94,8 +94,13 @@ export function RecorderHud() {
         </span>
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[11.5px] font-semibold text-fg">
+          <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-fg">
             {status?.paused ? "Paused" : "Recording"}
+            {status?.format ? (
+              <span className="rounded bg-fg/10 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-muted">
+                {status.format}
+              </span>
+            ) : null}
           </p>
           <p className="truncate font-mono text-[10.5px] text-muted" role="status" aria-live="polite">
             {error ??

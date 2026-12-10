@@ -15,6 +15,26 @@ pub struct ScaledFrame {
     pub rgba: Vec<u8>,
 }
 
+/// H.264 wants even dimensions on both axes. Dropping the last column/row is
+/// the cheapest honest crop: every remaining pixel keeps its position.
+pub fn trim_to_even(frame: ScaledFrame) -> ScaledFrame {
+    let width = (frame.width & !1).max(2);
+    let height = (frame.height & !1).max(2);
+    if width == frame.width && height == frame.height {
+        return frame;
+    }
+    let row_len = frame.width as usize * 4;
+    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+    for row in frame.rgba.chunks_exact(row_len).take(height as usize) {
+        rgba.extend_from_slice(&row[..width as usize * 4]);
+    }
+    ScaledFrame {
+        width,
+        height,
+        rgba,
+    }
+}
+
 /// Converts a pinray frame into a tight RGBA buffer, limited to `crop` and
 /// scaled down so its longest edge is at most `max_edge`.
 pub fn crop_and_scale(frame: &VideoFrame, crop: Rect, max_edge: u32) -> Result<ScaledFrame> {
@@ -139,6 +159,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!((scaled.width, scaled.height), (8, 4));
+    }
+
+    #[test]
+    fn trims_odd_frames_to_even_dimensions() {
+        let rgba: Vec<u8> = (0..15).flat_map(|_| [9u8, 8, 7, 255]).collect();
+        let even = trim_to_even(ScaledFrame {
+            rgba,
+            width: 5,
+            height: 3,
+        });
+        assert_eq!((even.width, even.height), (4, 2));
+        assert_eq!(even.rgba.len(), 4 * 2 * 4);
+        assert_eq!(&even.rgba[..4], &[9, 8, 7, 255]);
     }
 
     #[test]

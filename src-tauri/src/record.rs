@@ -1,10 +1,10 @@
-//! Screen recording sessions: pinray frames streamed into an animated GIF.
+//! Screen recording sessions: pinray frames streamed into MP4 (hardware
+//! H.264 through a bundled FFmpeg) or an animated GIF.
 //!
-//! The recorder deliberately streams instead of buffering: a ten-second clip
-//! costs one frame of RAM, pause/resume is a flag, and a crash leaves a partial
-//! (still watchable) file behind. An FFmpeg/H.264 path lands later; until then
-//! the GIF encoder is the only backend, so the UI never promises a format the
-//! build cannot produce.
+//! The recorder deliberately streams instead of buffering: a clip costs one
+//! frame of RAM, pause/resume is a flag, and a crash leaves a partial (still
+//! watchable) file behind. MP4 is the default because VideoToolbox encodes it
+//! on the GPU; GIF stays available as an explicit short-clip option.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -17,7 +17,10 @@ use pinray::{
 };
 use screenx_capture::MonitorInfo;
 use screenx_core::{Result, ScreenxError};
-use screenx_record::{GIF_MAX_DURATION_SECS, GIF_MAX_EDGE, GifWriter, crop_and_scale};
+use screenx_record::{
+    GIF_MAX_DURATION_SECS, GIF_MAX_EDGE, GifWriter, RecordingFormat, ScaledFrame, crop_and_scale,
+    trim_to_even,
+};
 use screenx_store::{CaptureKind, CaptureMode, NewCapture};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -25,10 +28,42 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindowB
 use crate::capture::save;
 use crate::capture::{CommitResult, ToastPayload, show_toast};
 use crate::error::AppError;
+use crate::mp4::{Mp4Encoder, locate_ffmpeg};
 use crate::state::AppState;
 
 const HUD_LABEL: &str = "recorder";
 const FRAMES_PER_SECOND: u32 = 15;
+const MP4_MAX_EDGE: u32 = 1920;
+const MP4_MAX_DURATION_SECS: u64 = 300;
+
+fn format_label(format: RecordingFormat) -> &'static str {
+    match format {
+        RecordingFormat::Mp4 => "mp4",
+        RecordingFormat::Gif => "gif",
+    }
+}
+
+fn format_extension(format: RecordingFormat) -> &'static str {
+    format_label(format)
+}
+
+fn format_max_edge(format: RecordingFormat) -> u32 {
+    match format {
+        RecordingFormat::Mp4 => MP4_MAX_EDGE,
+        RecordingFormat::Gif => GIF_MAX_EDGE,
+    }
+}
+
+fn format_cap_secs(format: RecordingFormat) -> u64 {
+    match format {
+        RecordingFormat::Mp4 => MP4_MAX_DURATION_SECS,
+        RecordingFormat::Gif => GIF_MAX_DURATION_SECS,
+    }
+}
+
+fn even_dims(width: u32, height: u32) -> (u32, u32) {
+    ((width & !1).max(2), (height & !1).max(2))
+}
 
 /// Live state for the HUD. Elapsed time excludes paused spans.
 #[derive(Debug, Clone, Serialize)]
@@ -40,6 +75,7 @@ pub struct RecordingStatus {
     pub frames: u64,
     pub width: u32,
     pub height: u32,
+    pub format: String,
 }
 
 /// What the stop command hands back to the HUD.
@@ -72,6 +108,7 @@ enum Outcome {
 struct Active {
     width: u32,
     height: u32,
+    format: RecordingFormat,
     started: Instant,
     paused_at: Option<Instant>,
     paused_total: Duration,
@@ -110,6 +147,7 @@ impl RecordingRuntime {
                 frames: active.frames.load(Ordering::Relaxed),
                 width: active.width,
                 height: active.height,
+                format: format_label(active.format).to_string(),
             },
             None => RecordingStatus {
                 active: false,
@@ -118,6 +156,7 @@ impl RecordingRuntime {
                 frames: 0,
                 width: 0,
                 height: 0,
+                format: String::new(),
             },
         }
     }
@@ -159,24 +198,28 @@ impl RecordingRuntime {
     }
 }
 
-fn target_size(width: u32, height: u32) -> (u32, u32) {
+fn target_size(width: u32, height: u32, max_edge: u32) -> (u32, u32) {
     let longest = width.max(height);
-    if longest <= GIF_MAX_EDGE {
+    if longest <= max_edge {
         return (width.max(2), height.max(2));
     }
-    let ratio = GIF_MAX_EDGE as f32 / longest as f32;
+    let ratio = max_edge as f32 / longest as f32;
     (
         ((width as f32 * ratio).round() as u32).max(2),
         ((height as f32 * ratio).round() as u32).max(2),
     )
 }
 
-fn output_path(app: &AppHandle, settings: &crate::settings::Settings) -> Result<PathBuf> {
+fn output_path(
+    app: &AppHandle,
+    settings: &crate::settings::Settings,
+    extension: &str,
+) -> Result<PathBuf> {
     let directory = save::destination(app, settings)?;
     std::fs::create_dir_all(&directory).map_err(|error| {
         ScreenxError::Storage(format!("create {}: {error}", directory.display()))
     })?;
-    Ok(save::unique_path_with(&directory, "gif"))
+    Ok(save::unique_path_with(&directory, extension))
 }
 
 fn display_target(monitor: &MonitorInfo) -> VideoCaptureTarget {
@@ -199,14 +242,30 @@ pub fn start(
     app: AppHandle,
     monitor: MonitorInfo,
     rect: screenx_core::Rect,
+    format: RecordingFormat,
 ) -> Result<RecordingStatus> {
     let state = app.state::<AppState>();
     if state.recording.is_busy() {
         return Err(ScreenxError::Busy);
     }
     let settings = state.settings.get();
-    let path = output_path(&app, &settings)?;
-    let (width, height) = target_size(rect.width, rect.height);
+    let path = output_path(&app, &settings, format_extension(format))?;
+    let (width, height) = target_size(rect.width, rect.height, format_max_edge(format));
+    let (width, height) = if format == RecordingFormat::Mp4 {
+        even_dims(width, height)
+    } else {
+        (width, height)
+    };
+    let ffmpeg = if format == RecordingFormat::Mp4 {
+        Some(locate_ffmpeg(&app).ok_or_else(|| {
+            ScreenxError::Other(
+                "The MP4 encoder is not installed. Set SCREENX_FFMPEG to an FFmpeg build with h264_videotoolbox."
+                    .into(),
+            )
+        })?)
+    } else {
+        None
+    };
     let paused = Arc::new(AtomicBool::new(false));
     let stop = Arc::new(AtomicBool::new(false));
     let cancel = Arc::new(AtomicBool::new(false));
@@ -220,6 +279,8 @@ pub fn start(
     let worker_frames = frames.clone();
     let worker_done = done.clone();
     let worker_path = path.clone();
+    let worker_format = format;
+    let worker_ffmpeg = ffmpeg;
     let display = display_target(&monitor);
     let monitor_name = monitor.name.clone();
 
@@ -231,6 +292,8 @@ pub fn start(
                 display,
                 rect,
                 &worker_path,
+                worker_format,
+                worker_ffmpeg.clone(),
                 worker_stop.clone(),
                 worker_cancel.clone(),
                 worker_paused.clone(),
@@ -246,12 +309,17 @@ pub fn start(
                         Outcome::Cancelled
                     } else {
                         let store = worker_app.state::<AppState>();
+                        let kind = if format == RecordingFormat::Mp4 {
+                            CaptureKind::Video
+                        } else {
+                            CaptureKind::Gif
+                        };
                         let capture = NewCapture {
-                            kind: CaptureKind::Gif,
+                            kind,
                             mode: CaptureMode::Region,
                             width,
                             height,
-                            format: "gif".into(),
+                            format: format_label(format).into(),
                             file_path: file.to_string_lossy().into_owned(),
                             thumb_path: None,
                             app_name: None,
@@ -321,6 +389,7 @@ pub fn start(
         *guard = Some(Active {
             width,
             height,
+            format,
             started: Instant::now(),
             paused_at: None,
             paused_total: Duration::ZERO,
@@ -335,7 +404,7 @@ pub fn start(
 
     open_hud(&app, &monitor)
         .map_err(|error| ScreenxError::Other(format!("open recorder HUD: {error}")))?;
-    tracing::info!(path = %path.display(), width, height, "recording started");
+    tracing::info!(path = %path.display(), width, height, format = format_label(format), "recording started");
     Ok(state.recording.status())
 }
 
@@ -382,6 +451,8 @@ fn record_loop(
     display: VideoCaptureTarget,
     rect: screenx_core::Rect,
     path: &std::path::Path,
+    format: RecordingFormat,
+    ffmpeg: Option<PathBuf>,
     stop: Arc<AtomicBool>,
     cancel: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
@@ -403,8 +474,12 @@ fn record_loop(
         .start()
         .map_err(|error| ScreenxError::Capture(format!("start recorder: {error}")))?;
 
+    // Keep stdio slots early so we can drop stdin before waiting on the child.
+    let mut mp4_encoder: Option<Mp4Encoder> = None;
     let mut writer: Option<GifWriter> = None;
     let mut last_rgba: Option<(Vec<u8>, u32, u32)> = None;
+    let max_edge = format_max_edge(format);
+    let cap_secs = format_cap_secs(format);
     let mut written: u64 = 0;
     let mut last_write: Option<Instant> = None;
     let mut was_paused = false;
@@ -429,8 +504,8 @@ fn record_loop(
             }
 
             let active_time = started.elapsed().saturating_sub(paused_total);
-            if active_time.as_secs() >= GIF_MAX_DURATION_SECS {
-                tracing::info!("recording reached the GIF duration cap");
+            if active_time.as_secs() >= cap_secs {
+                tracing::info!(cap_secs, "recording reached the duration cap");
                 break;
             }
 
@@ -445,7 +520,7 @@ fn record_loop(
                                 width: rect.width,
                                 height: rect.height,
                             },
-                            GIF_MAX_EDGE,
+                            max_edge,
                         )?;
                         last_rgba = Some((scaled.rgba, scaled.width, scaled.height));
                     }
@@ -491,25 +566,78 @@ fn record_loop(
                     .map(|at| ((now - at).as_millis() / 10).clamp(2, 655) as u16)
                     .unwrap_or(7);
                 last_write = Some(now);
-                if writer.is_none() {
-                    writer = Some(GifWriter::create(
-                        path,
-                        *frame_width,
-                        *frame_height,
-                        FRAMES_PER_SECOND,
-                    )?);
+                if format == RecordingFormat::Mp4 {
+                    let even_frame = trim_to_even(ScaledFrame {
+                        width: *frame_width,
+                        height: *frame_height,
+                        rgba: std::mem::take(rgba),
+                    });
+                    *frame_width = even_frame.width;
+                    *frame_height = even_frame.height;
+                    if mp4_encoder.is_none() {
+                        let ffmpeg = ffmpeg.as_deref().ok_or_else(|| {
+                            ScreenxError::Other("the MP4 encoder is not available".into())
+                        })?;
+                        mp4_encoder = Some(Mp4Encoder::spawn(
+                            ffmpeg,
+                            path,
+                            even_frame.width,
+                            even_frame.height,
+                        )?);
+                    }
+                    // CFR input: FFmpeg timestamps every frame at 1/15 s, so a
+                    // slow event loop must be caught up with duplicates or the
+                    // clip ends up shorter than the wall-clock recording.
+                    let target = (active_time.as_millis() as u64 * u64::from(FRAMES_PER_SECOND)
+                        / 1000)
+                        .max(1);
+                    let encoder = mp4_encoder.as_mut().expect("encoder was just created");
+                    let mut burst = 0;
+                    loop {
+                        encoder.write_frame(&even_frame.rgba)?;
+                        written += 1;
+                        burst += 1;
+                        if written >= target || burst >= 4 {
+                            break;
+                        }
+                    }
+                } else {
+                    if writer.is_none() {
+                        writer = Some(GifWriter::create(
+                            path,
+                            *frame_width,
+                            *frame_height,
+                            FRAMES_PER_SECOND,
+                        )?);
+                    }
+                    let gif = writer.as_mut().expect("writer was just created");
+                    gif.write_rgba_with_delay(rgba, delay)?;
+                    written += 1;
                 }
-                let gif = writer.as_mut().expect("writer was just created");
-                gif.write_rgba_with_delay(rgba, delay)?;
-                written += 1;
                 frames.store(written, Ordering::Relaxed);
-                if written >= gif.frames_for_seconds(GIF_MAX_DURATION_SECS) {
+                if format == RecordingFormat::Gif
+                    && let Some(gif) = writer.as_ref()
+                    && written >= gif.frames_for_seconds(GIF_MAX_DURATION_SECS)
+                {
                     tracing::info!("recording reached the GIF frame cap");
                     break 'stream;
                 }
             }
         }
         let _ = session.stop();
+        if format == RecordingFormat::Mp4 {
+            return match mp4_encoder {
+                Some(encoder) if cancel.load(Ordering::Relaxed) || encoder.frames() == 0 => {
+                    encoder.abort();
+                    Ok(None)
+                }
+                Some(encoder) => {
+                    let (finished, bytes) = encoder.finish()?;
+                    Ok(Some((finished, bytes, written)))
+                }
+                None => Ok(None),
+            };
+        }
         match writer {
             Some(writer) => {
                 if cancel.load(Ordering::Relaxed) || writer.frames() == 0 {
@@ -612,12 +740,20 @@ fn wait_for_outcome(
 
 #[cfg(test)]
 mod tests {
-    use super::target_size;
+    use super::{even_dims, target_size};
 
     #[test]
     fn caps_the_long_edge_for_gifs() {
-        assert_eq!(target_size(1470, 804), (800, 438));
-        assert_eq!(target_size(400, 300), (400, 300));
-        assert_eq!(target_size(1600, 2000), (640, 800));
+        assert_eq!(target_size(1470, 804, 800), (800, 438));
+        assert_eq!(target_size(400, 300, 800), (400, 300));
+        assert_eq!(target_size(1600, 2000, 800), (640, 800));
+    }
+
+    #[test]
+    fn mp4_dimensions_are_even() {
+        assert_eq!(even_dims(801, 701), (800, 700));
+        assert_eq!(even_dims(800, 700), (800, 700));
+        assert_eq!(even_dims(1, 1), (2, 2));
+        assert_eq!(target_size(1470, 804, 1920), (1470, 804));
     }
 }

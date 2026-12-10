@@ -5,8 +5,8 @@ A fast, local-first screen capture, annotation, and recording app for macOS, Win
 Press one hotkey, drag a region, and it is on your clipboard. If you need more, annotate,
 redact, pin, OCR, or record — without leaving the keyboard.
 
-> **Status:** milestones M1 (capture fast path), M2 (editor, history, pins), and the first M3
-> slice (GIF recording) have landed. The
+> **Status:** milestones M1 (capture fast path), M2 (editor, history, pins), and M3 (GPU
+> recording) have landed. The
 > capture hotkey opens a frozen-frame overlay; the selection is copied, saved to `Pictures/ScreenX`,
 > indexed in history, and confirmed with a toast. `A` inside the overlay annotates the selection in
 > place — shapes, arrows, pen, highlighter, text, steps, blur, pixelate — and `Enter` captures the
@@ -16,8 +16,9 @@ redact, pin, OCR, or record — without leaving the keyboard.
 > with shift-click or a marquee, drags snap to alignment guides, images keep their aspect on resize,
 > selections rotate from the inspector or a freeform handle, group resize handles scale a
 > multi-selection in place, keyboard focus rings everywhere, and gestures commit as single undo
-> steps. `P` floats the capture as a pin. `⌃⌥⌘4` records a region as an animated GIF
-> (up to 10 seconds, 800 px, pause/stop/cancel) and files it in history. Scope, architecture, UX,
+> steps. `P` floats the capture as a pin. `⌃⌥⌘4` records a region to MP4 with the hardware H.264
+> encoder (up to 5 minutes) or an animated GIF (up to 10 seconds, 800 px), both with a
+> pause/stop/cancel HUD, and files the clip in history. Scope, architecture, UX,
 > and milestones live in [PLAN.md](PLAN.md).
 
 ![Editor with annotations, redaction effects, and live inspector](docs/screenshots/editor.png)
@@ -34,8 +35,9 @@ redact, pin, OCR, or record — without leaving the keyboard.
   shapes, arrows, pen, highlighter, text, step numbers, blur/pixelate redaction, magnifier, crop,
   image insert. Copy, save, or export at source resolution.
 - **Pin** — float a capture above other windows for reference.
-- **Record** — a region to an animated GIF (up to 10 s, longest edge 800 px) with a pause/stop/cancel
-  HUD; MP4 with system audio lands with the bundled FFmpeg sidecar.
+- **Record** — a region to MP4 through the platform hardware encoder (VideoToolbox today, up to
+  5 minutes), or an animated GIF (≤ 10 s, 800 px) as an explicit option, with a pause/stop/cancel
+  HUD and history integration.
 - **Find again** — searchable local history, including text recognized from screenshots.
 - **Tools** — background removal, OCR, QR scan/generate, color picker, resize/convert/thumbnail.
 

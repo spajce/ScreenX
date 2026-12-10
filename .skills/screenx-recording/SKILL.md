@@ -22,20 +22,30 @@ Hard rules: no unbounded queues; drop policy is explicit (prefer duplicating the
 dropping audio); every stage is timestamp-driven, never wall-clock-driven; nothing encodes on the
 main or UI thread.
 
-## Current state (M3 slice): GIF region recording
+## Current state (M3): MP4 (VideoToolbox) with a GIF option
 
-The shipped path is deliberately smaller than the pipeline above: `src-tauri/src/record.rs` runs a
-pinray session on a `screenx-recorder` thread, crops each frame in Rust (**the macOS
-ScreenCaptureKit backend ignores `crop_rect`** — verify with a probe before assuming otherwise),
-scales to `GIF_MAX_EDGE` (800), and appends to a `GifWriter` (`crates/screenx-record/src/gif_writer.rs`)
-at 15 fps. Per-frame `delay` is the measured interval between frame starts, so playback tracks wall
-clock under encode load; pause freezes encoded time and resume resets the interval. Caps: 10 s and
-`frames_for_seconds(10)` frames. The HUD (`src/features/recorder/RecorderHud.tsx`) polls
-`recording_status`; stop/cancel are async commands that join the worker or delete the partial file.
-Close overlay windows before starting — otherwise the recording captures them. MP4, audio, trim,
-and non-region sources are not implemented yet; do not describe them as shipped.
+`src-tauri/src/record.rs` runs a pinray session on a `screenx-recorder` thread. It crops each frame
+in Rust (**the macOS ScreenCaptureKit backend ignores `crop_rect`** — verify with a probe before
+assuming otherwise) and then:
 
-## pinray specifics
+- **MP4 (default):** scales to a longest edge of 1920, trims to even dimensions, and pipes raw RGBA
+  into FFmpeg (`mp4.rs`) with `h264_videotoolbox -allow_sw 1 -b:v 6M -pix_fmt yuv420p
+  -movflags +faststart`. Cap 300 s. FFmpeg is resolved from `SCREENX_FFMPEG`, the app cache's
+  `tools/ffmpeg/bin/ffmpeg`, or the bundle resource dir; missing encoder = actionable start error.
+- **GIF:** scales to 800 px and appends to `GifWriter` with per-frame `delay` equal to the measured
+  interval between frame starts. Cap 10 s.
+
+Pacing: the loop duplicates the latest frame to hit 15 fps (`target = elapsed_ms * fps / 1000`),
+so a slow encode does not shorten the clip. Pause freezes encoded time; resume resets the interval.
+The HUD polls `recording_status` and shows elapsed time, frames, dimensions, and the format.
+Stop inserts a `kind: "video"` (MP4) or `kind: "gif"` row, shows a toast, and emits
+`capture://committed`; cancel deletes the partial file. Close overlays before starting — otherwise
+the recording captures them.
+
+Open: system audio, window/monitor sources, trim/preview, signed sidecar packaging. Do not
+describe those as shipped.
+
+## pinray specifics## pinray specifics
 
 - Build with `CaptureSession::builder()`: `capture_source(region|window|monitor)`,
   `capture_cursor(shown|hidden)`, `audio(AudioCapture::SystemMix)`, `.frame_rate(max)`.

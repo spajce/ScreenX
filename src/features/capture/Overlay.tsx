@@ -5,7 +5,13 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../../lib/bridge";
 import { scaleDocument } from "../editor/doc";
 import { renderAnnotations } from "../editor/render";
-import type { FramePayload, OverlayMode, Rect, WindowPayload } from "../../lib/types";
+import type {
+  FramePayload,
+  OverlayMode,
+  RecordingFormat,
+  Rect,
+  WindowPayload,
+} from "../../lib/types";
 import {
   buildSnapLines,
   initialSelection,
@@ -55,6 +61,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
   const [windows, setWindows] = useState<WindowPayload[]>([]);
   const [mode, setMode] = useState<OverlayMode>(initialMode);
   const recordMode = mode === "record";
+  const [recordFormat, setRecordFormat] = useState<RecordingFormat>("mp4");
   const [selection, setSelection] = useState<Rect | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [hover, setHover] = useState<Rect | null>(null);
@@ -133,12 +140,21 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
         }
       }
 
-      api.overlayCommit(monitorId, rect, intent, document, overlayPng).catch((reason: unknown) => {
-        setBusy(false);
-        setError(reason instanceof Error ? reason.message : String(reason));
-      });
+      api
+        .overlayCommit(
+          monitorId,
+          rect,
+          intent,
+          document,
+          overlayPng,
+          recordMode ? recordFormat : null,
+        )
+        .catch((reason: unknown) => {
+          setBusy(false);
+          setError(reason instanceof Error ? reason.message : String(reason));
+        });
     },
-    [busy, frame, monitorId, selection],
+    [busy, frame, monitorId, recordFormat, recordMode, selection],
   );
 
   const sampleColor = useCallback(
@@ -450,10 +466,28 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
           onDoubleClick={(event) => event.stopPropagation()}
         >
           {recordMode ? (
-            <span className="flex items-center gap-1.5 rounded-full bg-danger/15 px-2.5 py-1 text-[11px] font-semibold text-danger">
-              <Circle size={8} fill="currentColor" strokeWidth={0} aria-hidden />
-              Record
-            </span>
+            <>
+              <span className="flex items-center gap-1.5 rounded-full bg-danger/15 px-2.5 py-1 text-[11px] font-semibold text-danger">
+                <Circle size={8} fill="currentColor" strokeWidth={0} aria-hidden />
+                Record
+              </span>
+              {(["mp4", "gif"] as const).map((entry) => (
+                <button
+                  key={entry}
+                  type="button"
+                  onClick={() => setRecordFormat(entry)}
+                  disabled={busy}
+                  aria-pressed={recordFormat === entry}
+                  className={`rounded-full px-2 py-1 text-[11px] font-semibold uppercase transition-colors disabled:opacity-40 ${
+                    recordFormat === entry
+                      ? "bg-fg/15 text-fg"
+                      : "text-muted hover:bg-raised hover:text-fg"
+                  }`}
+                >
+                  {entry}
+                </button>
+              ))}
+            </>
           ) : (
             MODES.map((entry) => (
               <button
@@ -522,7 +556,9 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
         </span>
         <span className="text-[10.5px] text-muted/60">
           {recordMode
-            ? "Records up to 10 seconds as a GIF"
+            ? recordFormat === "mp4"
+              ? "MP4 · hardware encoder · up to 5 minutes"
+              : "GIF · up to 10 seconds"
             : mode === "region"
               ? "Snaps to window edges and centers"
               : mode === "window"

@@ -18,6 +18,7 @@ import type {
   PinPayload,
   PreviewAsset,
   ExportedCopy,
+  OcrResult,
   QrDetection,
   TrimResult,
   RecordingResult,
@@ -130,6 +131,7 @@ export const api = {
   recordingTrim: (request: { id: string; startMs: number; endMs: number }) =>
     call<TrimResult>("recording_trim", { request }),
   qrScan: (captureId: string) => call<QrDetection | null>("qr_scan", { captureId }),
+  ocrScan: (captureId: string) => call<OcrResult>("ocr_scan", { captureId }),
   exportCopy: (captureId: string, format: "png" | "jpeg" | "webp", maxEdge?: number) =>
     call<ExportedCopy>("export_copy", { captureId, format, maxEdge: maxEdge ?? null }),
   qrGenerate: (text: string, size?: number) => call<GeneratedQr>("qr_generate", { text, size }),

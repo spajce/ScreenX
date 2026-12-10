@@ -11,7 +11,7 @@ cancel token.
 
 ## Current state (2026-12-11)
 
-QR and image export copies ship; OCR, background removal, and the model manager do not.
+QR, on-device OCR, and image export copies ship; background removal and the thumbnailer do not.
 
 - QR lives in `screenx-vision::qr` (`scan`, `generate`), exposed as `qr_scan`/`qr_generate`.
   Generated PNGs are written next to captures and staged under `app_cache_dir/tools` because the
@@ -19,6 +19,10 @@ QR and image export copies ship; OCR, background removal, and the model manager 
   image and generates codes. Round-trip tests must keep passing.
 - Export copies live in `screenx-capture::transform` (`fit_to_edge`, `encode` with PNG/JPEG/WebP)
   behind `export_copy`; outputs are filed in history. JPEG flattens alpha onto white.
+- OCR lives in `screenx-vision::ocr`: `ensure_models` downloads `text-detection.onnx` and
+  `text-recognition.onnx` into `<appdata>/models/ocrs`, verifies pinned SHA-256 digests, and writes
+  atomically; `OcrRuntime` caches the RTen engine and returns trimmed lines. Debug builds are far
+  too slow for RTen — time OCR in release. Never log recognized text.
 - The overlay's color picker (`C`) is the shipped color tool.
 
 Do not describe OCR, background removal, or the thumbnailer as available until they land.

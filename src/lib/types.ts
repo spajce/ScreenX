@@ -237,3 +237,14 @@ export interface ExportedCopy {
   bytes: number;
   format: string;
 }
+
+export interface OcrLine {
+  text: string;
+}
+
+export interface OcrResult {
+  text: string;
+  lines: OcrLine[];
+  engine: string;
+  durationMs: number;
+}

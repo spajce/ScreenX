@@ -11,6 +11,11 @@ screenx-core = { path = "../screenx-core" }
 serde.workspace = true
 image = { version = "0.25", default-features = false }
 rxing = "0.9"
+ocrs = "0.14"
+rten = "0.28"
+ureq = "2"
+sha2 = "0.10"
+tracing.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Check, Copy, Loader2, QrCode, ScanLine } from "lucide-react";
+import { Check, Copy, Loader2, QrCode, ScanLine, ScanText } from "lucide-react";
 import { api, inTauri } from "../../lib/bridge";
 import { formatDimensions } from "../../lib/format";
-import type { GeneratedQr, QrDetection } from "../../lib/types";
+import type { GeneratedQr, OcrResult, QrDetection } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 import { Kbd } from "../../components/ui/Kbd";
 import { Section } from "../../components/ui/Section";
@@ -22,6 +22,10 @@ export function ToolsPage() {
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<QrDetection | null>(null);
   const [scanMessage, setScanMessage] = useState<string | null>(null);
+
+  const [reading, setReading] = useState(false);
+  const [ocr, setOcr] = useState<OcrResult | null>(null);
+  const [ocrMessage, setOcrMessage] = useState<string | null>(null);
 
   const copy = useCallback(async (value: string, kind: "path" | "text") => {
     try {
@@ -71,6 +75,26 @@ export function ToolsPage() {
       setError(reason instanceof Error ? reason.message : "The capture could not be read.");
     } finally {
       setScanning(false);
+    }
+  };
+
+  const readLatest = async () => {
+    setReading(true);
+    setError(null);
+    setOcr(null);
+    setOcrMessage(null);
+    try {
+      const history = await api.history({ limit: 20 });
+      const image = history.find((item) => item.kind === "image");
+      if (!image) {
+        setOcrMessage("There are no images in history yet.");
+        return;
+      }
+      setOcr(await api.ocrScan(image.id));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The text could not be read.");
+    } finally {
+      setReading(false);
     }
   };
 
@@ -212,6 +236,51 @@ export function ToolsPage() {
               </div>
             ) : scanMessage ? (
               <p className="mt-3 text-[12px] text-subtle">{scanMessage}</p>
+            ) : null}
+          </div>
+        </Section>
+
+        <Section
+          title="Read text"
+          description="OCR the newest image capture. The first run downloads 12 MB of local models; later runs work offline."
+        >
+          <div className="px-4 py-4">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[12.5px] text-muted">
+                English and Latin scripts, printed text. Runs on the Rust side, never uploads the
+                image.
+              </p>
+              <Button variant="secondary" onClick={readLatest} disabled={!desktop || reading}>
+                {reading ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <ScanText className="size-3.5" />
+                )}
+                Read latest
+              </Button>
+            </div>
+
+            {ocr ? (
+              <div className="mt-3 rounded-control border border-line bg-canvas p-3">
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-subtle">
+                  {ocr.lines.length} lines · {ocr.engine} · {ocr.durationMs} ms
+                </p>
+                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[12.5px] leading-relaxed text-fg">
+                  {ocr.text}
+                </pre>
+                <div className="mt-3 flex items-center gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => copy(ocr.text, "text")}>
+                    {copied === "text" ? (
+                      <Check className="size-3.5" />
+                    ) : (
+                      <Copy className="size-3.5" />
+                    )}
+                    {copied === "text" ? "Copied" : "Copy text"}
+                  </Button>
+                </div>
+              </div>
+            ) : ocrMessage ? (
+              <p className="mt-3 text-[12px] text-subtle">{ocrMessage}</p>
             ) : null}
           </div>
         </Section>

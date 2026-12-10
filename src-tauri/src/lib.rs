@@ -203,6 +203,15 @@ fn maybe_start_capture(app: &AppHandle) {
         });
     }
     #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if std::env::var_os("SCREENX_OCR_DEMO").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            tools::dev_ocr(&handle);
+        });
+    }
+
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
     if std::env::var_os("SCREENX_EXPORT_DEMO").is_some() {
         let handle = app.clone();
         std::thread::spawn(move || {
@@ -414,6 +423,32 @@ pub fn run() {
                         }
                     }
                 }
+                if std::env::var_os("SCREENX_VIEWER_OCR").is_some() {
+                    let state = app.state::<AppState>();
+                    if let Ok(rows) = state.history.list("", 50)
+                        && let Some(row) = rows
+                            .iter()
+                            .find(|row| {
+                                row.kind == screenx_store::CaptureKind::Image
+                                    && std::path::Path::new(&row.file_path).is_file()
+                            })
+                    {
+                        let id = row.id.clone();
+                        let handle = app.handle().clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(1000));
+                            if let Some(window) = handle.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                                let _ = window.eval(format!("window.location.hash = 'preview={id}';"));
+                                std::thread::sleep(std::time::Duration::from_millis(1200));
+                                let click = "document.querySelector('button[aria-label=\"Read text\"]')?.click()";
+                                let _ = window.eval(click);
+                            }
+                            tracing::info!(capture = %id, "viewer OCR dev hook opened");
+                        });
+                    }
+                }
                 if std::env::var_os("SCREENX_PREVIEW_ON_START").is_some() {
                     let state = app.state::<AppState>();
                     let images_only = std::env::var_os("SCREENX_PREVIEW_KIND")
@@ -505,6 +540,7 @@ pub fn run() {
             pin::pin_zoom,
             pin::pin_copy,
             tools::export_copy,
+        tools::ocr_scan,
             tools::qr_generate,
             tools::qr_scan,
             trim::trim_open,

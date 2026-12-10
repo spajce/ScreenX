@@ -12,6 +12,7 @@ use crate::error::AppError;
 use crate::settings::Settings;
 use crate::state::AppState;
 use screenx_store::{CaptureKind, NewCapture};
+use screenx_vision::OcrLine;
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -271,4 +272,128 @@ pub fn dev_export(app: &AppHandle) {
         ),
         Err(error) => tracing::warn!(%error, "export demo failed"),
     }
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrResult {
+    pub text: String,
+    pub lines: Vec<OcrLine>,
+    pub engine: String,
+    pub duration_ms: u64,
+}
+
+/// Recognizes text in an image capture. Models download once into the app's
+/// data directory; the engine is reused across calls.
+#[tauri::command]
+pub async fn ocr_scan(app: AppHandle, capture_id: String) -> Result<OcrResult, AppError> {
+    let row = app.state::<AppState>().history.get(&capture_id)?;
+    if row.kind != CaptureKind::Image {
+        return Err(AppError::other("Only images can be read."));
+    }
+    let source = PathBuf::from(&row.file_path);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let started = std::time::Instant::now();
+        let models_dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| AppError::other(format!("data directory: {error}")))?
+            .join("models")
+            .join("ocrs");
+        let state = app.state::<AppState>();
+        let mut guard = state
+            .ocr
+            .lock()
+            .map_err(|_| AppError::other("OCR engine lock was poisoned."))?;
+        if guard.is_none() {
+            let models = screenx_vision::ensure_models(&models_dir)?;
+            *guard = Some(screenx_vision::OcrRuntime::new(models));
+        }
+        let runtime = guard.as_ref().expect("runtime was just created");
+        let image = screenx_capture::load_image(&source)?;
+        let lines = runtime.recognize(&image)?;
+        let text = lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let duration_ms = started.elapsed().as_millis() as u64;
+        tracing::info!(lines = lines.len(), duration_ms, "ocr finished");
+        Ok::<OcrResult, AppError>(OcrResult {
+            text,
+            lines,
+            engine: "ocrs".into(),
+            duration_ms,
+        })
+    })
+    .await
+    .map_err(|error| AppError::other(format!("OCR task failed: {error}")))?
+}
+
+/// Dev-only: OCR the newest existing image capture.
+#[cfg(any(debug_assertions, feature = "dev-hooks"))]
+pub fn dev_ocr(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let rows = match state.history.list("", 20) {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::warn!(%error, "ocr demo: history failed");
+            return;
+        }
+    };
+    let explicit = std::env::var_os("SCREENX_OCR_FILE").map(PathBuf::from);
+    let source = match explicit {
+        Some(path) => path,
+        None => match rows
+            .iter()
+            .find(|row| row.kind == CaptureKind::Image && Path::new(&row.file_path).exists())
+        {
+            Some(row) => PathBuf::from(&row.file_path),
+            None => {
+                tracing::warn!("ocr demo: no image capture available");
+                return;
+            }
+        },
+    };
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let models_dir = match handle.path().app_data_dir() {
+            Ok(dir) => dir.join("models").join("ocrs"),
+            Err(error) => {
+                tracing::warn!(%error, "ocr demo: data dir");
+                return;
+            }
+        };
+        let models = match screenx_vision::ensure_models(&models_dir) {
+            Ok(models) => models,
+            Err(error) => {
+                tracing::warn!(%error, "ocr demo: models");
+                return;
+            }
+        };
+        let image = match screenx_capture::load_image(&source) {
+            Ok(image) => image,
+            Err(error) => {
+                tracing::warn!(%error, "ocr demo: image");
+                return;
+            }
+        };
+        let runtime = screenx_vision::OcrRuntime::new(models);
+        match runtime.recognize(&image) {
+            Ok(lines) => {
+                tracing::info!(
+                    lines = lines.len(),
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    first = lines.first().map(|line| line.text.as_str()).unwrap_or(""),
+                    "ocr demo ok"
+                );
+                for line in lines.iter().take(5) {
+                    tracing::info!(text = %line.text, "ocr line");
+                }
+            }
+            Err(error) => tracing::warn!(%error, "ocr demo failed"),
+        }
+    });
 }

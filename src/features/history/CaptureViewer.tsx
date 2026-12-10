@@ -11,6 +11,7 @@ import {
   Pencil,
   Pin,
   QrCode,
+  ScanText,
   RotateCcw,
   Scissors,
   Trash2,
@@ -20,7 +21,7 @@ import {
 } from "lucide-react";
 import { api, inTauri } from "../../lib/bridge";
 import { fileName, formatBytes, formatDimensions, formatDuration } from "../../lib/format";
-import type { CaptureSummary, QrDetection } from "../../lib/types";
+import type { CaptureSummary, OcrResult, QrDetection } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 import { Kbd } from "../../components/ui/Kbd";
 
@@ -49,6 +50,10 @@ export function CaptureViewer({
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
   const [qr, setQr] = useState<QrDetection | null>(null);
   const [qrState, setQrState] = useState<"idle" | "busy" | "none">("idle");
+  const [ocr, setOcr] = useState<OcrResult | null>(null);
+  const [ocrState, setOcrState] = useState<"idle" | "busy" | "failed">("idle");
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [ocrCopied, setOcrCopied] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<"png" | "jpeg" | "webp">("png");
   const [exportEdge, setExportEdge] = useState(0);
@@ -273,6 +278,35 @@ export function CaptureViewer({
                 <QrCode className="size-3.5" />
               </Button>
             ) : null}
+            {item.kind === "image" && desktop ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={async () => {
+                  setOcrState("busy");
+                  setOcrError(null);
+                  try {
+                    const result = await api.ocrScan(item.id);
+                    setOcr(result);
+                    setOcrState("idle");
+                  } catch (reason) {
+                    setOcrError(
+                      reason instanceof Error ? reason.message : "The text could not be read.",
+                    );
+                    setOcrState("failed");
+                  }
+                }}
+                disabled={ocrState === "busy"}
+                aria-label="Read text"
+                title="Read text (OCR)"
+              >
+                {ocrState === "busy" ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <ScanText className="size-3.5" />
+                )}
+              </Button>
+            ) : null}
             {item.kind === "image" && onOpenEditor ? (
               <Button
                 variant="ghost"
@@ -493,6 +527,53 @@ export function CaptureViewer({
           )}
         </div>
 
+        {ocr ? (
+          <div className="flex items-start gap-3 border-t border-line bg-canvas px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-subtle">
+                Text · {ocr.lines.length} lines · {ocr.engine} · {ocr.durationMs} ms
+              </p>
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[12.5px] leading-relaxed text-fg">
+                {ocr.text}
+              </pre>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(ocr.text);
+                  setOcrCopied(true);
+                  window.setTimeout(() => setOcrCopied(false), 1400);
+                } catch {
+                  setOcrError("The clipboard refused the text.");
+                }
+              }}
+            >
+              {ocrCopied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {ocrCopied ? "Copied" : "Copy"}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setOcr(null)}
+              aria-label="Hide OCR result"
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
+        ) : ocrState === "failed" ? (
+          <div role="alert" className="flex items-center gap-3 border-t border-line px-4 py-2.5 text-[12px] text-danger">
+            {ocrError ?? "The text could not be read."}
+            <button
+              type="button"
+              className="ml-auto text-muted hover:text-fg"
+              onClick={() => setOcrState("idle")}
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
         {qr ? (
           <div className="flex items-start gap-3 border-t border-line bg-canvas px-4 py-3">
             <div className="min-w-0 flex-1">

@@ -50,9 +50,9 @@ redact, pin, OCR, or record — without leaving the keyboard.
   pause/stop/cancel HUD and history integration.
 - **Find again** — searchable local history with an in-app viewer (image zoom/pan, video and GIF
   playback, trim recordings, Copy path, annotate, pin).
-- **Tools** — generate QR codes and scan them from the viewer or the latest capture, and export
-  resized or re-encoded copies (PNG, JPEG, WebP). The overlay color picker (`C`) copies the sampled
-  hex. OCR, background removal, and the thumbnailer are still planned (M4).
+- **Tools** — read text from captures (on-device OCR, models download once), generate and scan QR
+  codes, and export resized or re-encoded copies (PNG, JPEG, WebP). The overlay color picker (`C`)
+  copies the sampled hex. Background removal and the thumbnailer are still planned (M4).
 
 Local-first by design: no account, no telemetry, and no network access unless you explicitly
 download a model, check for updates, or configure an upload destination.

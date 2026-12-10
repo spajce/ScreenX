@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { Overlay } from "./features/capture/Overlay";
+import { WindowPickerPage } from "./features/recorder/WindowPickerPage";
 import { RecorderHud } from "./features/recorder/RecorderHud";
 import { Toast } from "./features/capture/Toast";
 import type { OverlayMode } from "./lib/types";
@@ -14,6 +15,7 @@ const editorId = params.get("editor");
 const pinId = params.get("pin");
 const recorder = params.has("recorder");
 const trimId = params.get("trim");
+const windowsPicker = params.has("windows");
 const EditorPage = lazy(() =>
   import("./features/editor/EditorPage").then((module) => ({ default: module.EditorPage })),
 );
@@ -29,7 +31,7 @@ const monitorId = monitorParam ? Number(monitorParam) : null;
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root");
 
-if (monitorId !== null || toast || editorId || pinId || recorder || trimId) {
+if (monitorId !== null || toast || editorId || pinId || recorder || trimId || windowsPicker) {
   document.documentElement.classList.add("dark");
   document.body.dataset.surface = recorder
     ? "recorder"
@@ -39,15 +41,19 @@ if (monitorId !== null || toast || editorId || pinId || recorder || trimId) {
         ? "editor"
         : trimId
           ? "editor"
-          : pinId
-            ? "pin"
-            : "overlay";
+          : windowsPicker
+            ? "editor"
+            : pinId
+              ? "pin"
+              : "overlay";
 }
 
 createRoot(container).render(
   <StrictMode>
     {recorder ? (
       <RecorderHud />
+    ) : windowsPicker ? (
+      <WindowPickerPage />
     ) : editorId ? (
       <Suspense fallback={null}>
         <EditorPage captureId={editorId} />

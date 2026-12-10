@@ -246,6 +246,7 @@ fn display_target(monitor: &MonitorInfo) -> VideoCaptureTarget {
 
 /// Starts a recording for `rect` (physical pixels relative to `monitor`).
 /// Returns the status the HUD shows immediately.
+#[allow(clippy::too_many_arguments)]
 pub fn start(
     app: AppHandle,
     monitor: MonitorInfo,
@@ -254,6 +255,7 @@ pub fn start(
     audio: bool,
     camera: bool,
     mode: CaptureMode,
+    window: Option<u32>,
 ) -> Result<RecordingStatus> {
     let state = app.state::<AppState>();
     if state.recording.is_busy() {
@@ -296,7 +298,18 @@ pub fn start(
     let worker_ffmpeg = ffmpeg;
     let worker_audio = audio;
     let worker_camera = camera;
-    let display = display_target(&monitor);
+    let target = match window {
+        Some(id) => VideoCaptureTarget::Window(SourceId::new(id.to_string())),
+        None => display_target(&monitor),
+    };
+    // Window frames already arrive cropped to the window; a crop rectangle is
+    // in display coordinates, so it must not be applied to that target.
+    let crop = window.is_none().then_some(CaptureRect {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+    });
     let monitor_name = monitor.name.clone();
 
     let handle = std::thread::Builder::new()
@@ -304,8 +317,8 @@ pub fn start(
         .spawn(move || {
             let outcome = record_loop(
                 &worker_app,
-                display,
-                rect,
+                target,
+                crop,
                 &worker_path,
                 worker_format,
                 worker_ffmpeg.clone(),
@@ -468,7 +481,7 @@ fn open_hud(app: &AppHandle, monitor: &MonitorInfo) -> tauri::Result<()> {
 fn record_loop(
     app: &AppHandle,
     display: VideoCaptureTarget,
-    rect: screenx_core::Rect,
+    crop: Option<CaptureRect>,
     path: &std::path::Path,
     format: RecordingFormat,
     ffmpeg: Option<PathBuf>,
@@ -481,12 +494,7 @@ fn record_loop(
 ) -> Result<Option<(PathBuf, u64, u64)>> {
     let mut builder = CaptureSession::builder()
         .video_target(display)
-        .crop_rect(Some(CaptureRect {
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            height: rect.height,
-        }))
+        .crop_rect(crop)
         .frame_rate(Some(format.frame_rate()))
         .pixel_format(PixelFormat::Bgra8888)
         // Audio shares this queue with video; a slow frame conversion must not
@@ -585,16 +593,15 @@ fn record_loop(
                 Ok(CaptureEvent::Video(frame)) => {
                     first_video_ns.get_or_insert(frame.stream_time_ns);
                     if !paused.load(Ordering::Relaxed) {
-                        let mut scaled = crop_and_scale(
-                            &frame,
-                            CaptureRect {
-                                x: rect.x,
-                                y: rect.y,
-                                width: rect.width,
-                                height: rect.height,
-                            },
-                            max_edge,
-                        )?;
+                        // A window target arrives pre-cropped to the window, so
+                        // the crop rectangle only applies to display captures.
+                        let area = crop.unwrap_or(CaptureRect {
+                            x: 0,
+                            y: 0,
+                            width: frame.width,
+                            height: frame.height,
+                        });
+                        let mut scaled = crop_and_scale(&frame, area, max_edge)?;
                         if let Some(feed) = &camera_feed
                             && let Some(bubble) = feed.latest()
                         {
@@ -811,11 +818,143 @@ pub async fn record_monitor(
             true,
             false,
             CaptureMode::Monitor,
+            None,
         )
         .map_err(crate::error::AppError::from)
     })
     .await
     .map_err(|error| crate::error::AppError::other(format!("recorder thread: {error}")))?
+}
+
+/// A window offered by the "Record window" picker.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowSummary {
+    id: u32,
+    app_name: String,
+    title: String,
+    width: u32,
+    height: u32,
+}
+
+#[tauri::command]
+pub async fn windows_list() -> std::result::Result<Vec<WindowSummary>, AppError> {
+    tauri::async_runtime::spawn_blocking(|| {
+        screenx_capture::list_windows(std::process::id())
+            .map(|windows| {
+                windows
+                    .into_iter()
+                    .filter(|window| window.width >= 120 && window.height >= 80)
+                    .filter(|window| {
+                        !matches!(
+                            window.app_name.as_str(),
+                            "Window Server" | "Dock" | "Notification Center"
+                        ) && !window.title.starts_with("Menubar")
+                    })
+                    .map(|window| WindowSummary {
+                        id: window.id,
+                        app_name: window.app_name,
+                        title: window.title,
+                        width: window.width,
+                        height: window.height,
+                    })
+                    .collect()
+            })
+            .map_err(AppError::from)
+    })
+    .await
+    .map_err(|error| AppError::other(format!("window list thread: {error}")))?
+}
+
+/// Starts recording a single window, following it while it stays alive.
+#[tauri::command]
+pub async fn record_window(
+    app: AppHandle,
+    window_id: u32,
+) -> std::result::Result<RecordingStatus, AppError> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::capture::close(&handle);
+        let windows = screenx_capture::list_windows(std::process::id()).map_err(AppError::from)?;
+        let window = windows
+            .into_iter()
+            .find(|window| window.id == window_id)
+            .ok_or_else(|| AppError::other("That window is no longer available."))?;
+        let monitors = screenx_capture::list_monitors().map_err(AppError::from)?;
+        let centre_x = window.x + window.width as i32 / 2;
+        let centre_y = window.y + window.height as i32 / 2;
+        let monitor = monitors
+            .iter()
+            .find(|monitor| {
+                let right = monitor.x + monitor.width as i32;
+                let bottom = monitor.y + monitor.height as i32;
+                centre_x >= monitor.x
+                    && centre_x < right
+                    && centre_y >= monitor.y
+                    && centre_y < bottom
+            })
+            .cloned()
+            .or_else(|| monitors.first().cloned())
+            .ok_or_else(|| AppError::other("No display is available to record."))?;
+        let scale = if monitor.scale_factor > 0.0 {
+            monitor.scale_factor
+        } else {
+            1.0
+        };
+        let rect = screenx_core::Rect {
+            x: ((window.x - monitor.x) as f64 * f64::from(scale)).round() as i32,
+            y: ((window.y - monitor.y) as f64 * f64::from(scale)).round() as i32,
+            width: ((window.width as f64 * f64::from(scale)).round() as u32).max(2),
+            height: ((window.height as f64 * f64::from(scale)).round() as u32).max(2),
+        };
+        start(
+            handle,
+            monitor,
+            rect,
+            RecordingFormat::Mp4,
+            true,
+            false,
+            CaptureMode::Window,
+            None,
+        )
+        .map_err(AppError::from)
+    })
+    .await
+    .map_err(|error| AppError::other(format!("window recorder thread: {error}")))?
+}
+
+/// Opens (or focuses) the window picker.
+pub fn open_window_picker(app: &AppHandle) -> std::result::Result<(), AppError> {
+    if let Some(window) = app.get_webview_window("windows") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(
+        app,
+        "windows",
+        WebviewUrl::App("index.html#windows=1".into()),
+    )
+    .title("Record a window")
+    .inner_size(460.0, 560.0)
+    .min_inner_size(380.0, 360.0)
+    .center()
+    .always_on_top(true)
+    .build()
+    .map_err(|error| AppError::other(format!("window picker: {error}")))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn windows_picker_open(app: AppHandle) -> std::result::Result<(), AppError> {
+    open_window_picker(&app)
+}
+
+#[tauri::command]
+pub fn windows_picker_close(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("windows") {
+        let _ = window.close();
+    }
 }
 
 #[tauri::command]

@@ -39,7 +39,7 @@ assuming otherwise) and then:
   written as WAV, and muxed at the end with `-c:v copy -c:a aac -b:a 160k`. A failed audio path
   keeps a valid silent video. Audio is on by default for MP4 and unavailable for GIF.
 
-Pacing: the loop duplicates the latest frame to hit 15 fps (`target = elapsed_ms * fps / 1000`),
+Pacing: the loop duplicates the latest frame to hit the format cadence — 30 fps for MP4, 15 for GIF (`target = elapsed_ms * fps / 1000`),
 so a slow encode does not shorten the clip. Pause freezes encoded time; resume resets the interval.
 The HUD polls `recording_status` and shows elapsed time, frames, dimensions, the format, and an
 Audio badge when audio is being captured.
@@ -47,12 +47,18 @@ Stop inserts a `kind: "video"` (MP4) or `kind: "gif"` row, shows a toast, and em
 `capture://committed`; cancel deletes the partial file. Close overlays before starting — otherwise
 the recording captures them.
 
+Sources: the overlay's record bar starts a region, the whole display ("Display"), or a single
+window ("Window" opens `WindowPickerPage`, `windows_list` + `record_window`). Window recording
+captures the window's on-screen rectangle as a region — it keeps that area if the window moves and
+does not use pinray's window target (which returned no frames in testing). Follow-the-window SCK
+capture is still open; do not promise it.
+
 Trim: the viewer opens a `trim` window (`#trim=<id>`, `src/features/trim/TrimPage.tsx`); saving
 calls `recording_trim`, which reuses FFmpeg with `-ss/-to -c copy` (keyframe-aligned, no re-encode)
 and writes a `-trimmed.mp4` sibling plus a history row. Keep the copy-free rule: never re-encode a
 trim.
 
-Open: window/monitor sources, signed sidecar packaging. Do not describe those as
+Open: follow-the-window SCK capture and signed sidecar packaging. Do not describe those as
 shipped.
 
 ## pinray specifics

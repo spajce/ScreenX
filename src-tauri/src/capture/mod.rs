@@ -317,6 +317,7 @@ fn auto_record(app: &AppHandle) {
                 std::env::var("SCREENX_RECORD_AUDIO").as_deref() != Ok("0"),
                 std::env::var("SCREENX_RECORD_CAMERA").as_deref() == Ok("1"),
                 screenx_store::CaptureMode::Region,
+                None,
             ) {
                 tracing::warn!(%error, "auto record start failed");
             }
@@ -797,6 +798,7 @@ pub async fn overlay_commit(
                         audio.unwrap_or(true),
                         camera.unwrap_or(false),
                         screenx_store::CaptureMode::Region,
+                        None,
                     ) {
                         tracing::warn!(%error, "could not start recording");
                         let _ = start_app.emit_to(

@@ -130,6 +130,14 @@ export interface RecordingResult {
   frames: number;
 }
 
+export interface WindowSummary {
+  id: number;
+  appName: string;
+  title: string;
+  width: number;
+  height: number;
+}
+
 export interface WindowPayload {
   id: number;
   appName: string;

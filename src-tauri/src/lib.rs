@@ -43,9 +43,21 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let record = MenuItem::with_id(app, "record", "Record region…", true, None::<&str>)?;
     let record_monitor =
         MenuItem::with_id(app, "record-monitor", "Record monitor…", true, None::<&str>)?;
+    let record_window =
+        MenuItem::with_id(app, "record-window", "Record window…", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open ScreenX", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit ScreenX", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&capture, &record, &record_monitor, &open, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &capture,
+            &record,
+            &record_monitor,
+            &record_window,
+            &open,
+            &quit,
+        ],
+    )?;
 
     let mut builder = TrayIconBuilder::with_id("screenx")
         .menu(&menu)
@@ -66,6 +78,11 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                         tracing::warn!(%error, "record monitor failed");
                     }
                 });
+            }
+            "record-window" => {
+                if let Err(error) = record::open_window_picker(app) {
+                    tracing::warn!(%error, "window picker failed");
+                }
             }
             "open" => show_main(app),
             "quit" => app.exit(0),
@@ -183,6 +200,49 @@ fn maybe_start_capture(app: &AppHandle) {
                 Err(error) => tracing::warn!(%error, "monitor recording stop failed"),
             }
         });
+    }
+    if std::env::var_os("SCREENX_WINDOW_PICKER").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            if let Err(error) = record::open_window_picker(&handle) {
+                tracing::warn!(%error, "window picker hook failed");
+            }
+        });
+    }
+    let record_window = std::env::var("SCREENX_RECORD_WINDOW")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok());
+    if let Some(window_id) = record_window {
+        {
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                match tauri::async_runtime::block_on(record::record_window(
+                    handle.clone(),
+                    window_id,
+                )) {
+                    Ok(status) => tracing::info!(
+                        width = status.width,
+                        height = status.height,
+                        "window recording started"
+                    ),
+                    Err(error) => {
+                        tracing::warn!(%error, "window recording failed");
+                        return;
+                    }
+                }
+                let secs = std::env::var("SCREENX_RECORD_SECS")
+                    .ok()
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .unwrap_or(3);
+                std::thread::sleep(std::time::Duration::from_secs(secs.max(1)));
+                match tauri::async_runtime::block_on(record::recording_stop(handle.clone())) {
+                    Ok(result) => tracing::info!(path = %result.path, "window recording stopped"),
+                    Err(error) => tracing::warn!(%error, "window recording stop failed"),
+                }
+            });
+        }
     }
     if std::env::var_os("SCREENX_CAPTURE_ON_START").is_none() {
         return;
@@ -333,6 +393,10 @@ pub fn run() {
             capture::begin_capture,
             record::recording_status,
             record::record_monitor,
+            record::record_window,
+            record::windows_list,
+            record::windows_picker_open,
+            record::windows_picker_close,
             record::recording_pause,
             record::recording_stop,
             record::recording_cancel,

@@ -24,6 +24,7 @@ import type {
   Settings,
   ToastPayload,
   WindowPayload,
+  WindowSummary,
 } from "./types";
 
 export class AppError extends Error {
@@ -158,6 +159,10 @@ export const api = {
   toastPayload: () => call<ToastPayload | null>("toast_payload"),
   recorderStatus: () => call<RecordingStatus>("recording_status"),
   recordMonitor: (monitorId?: number) => call<RecordingStatus>("record_monitor", { monitorId }),
+  windowsList: () => call<WindowSummary[]>("windows_list"),
+  recordWindow: (windowId: number) => call<RecordingStatus>("record_window", { windowId }),
+  openWindowPicker: () => call<void>("windows_picker_open"),
+  closeWindowPicker: () => call<void>("windows_picker_close"),
   recorderPause: (paused: boolean) => call<RecordingStatus>("recording_pause", { paused }),
   recorderStop: () => call<RecordingResult>("recording_stop"),
   recorderCancel: () => call<void>("recording_cancel"),

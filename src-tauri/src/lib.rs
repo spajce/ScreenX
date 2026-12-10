@@ -5,8 +5,10 @@ mod error;
 mod mp4;
 mod pin;
 mod record;
+mod recorder_audio;
 mod settings;
 mod state;
+mod trim;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -108,6 +110,41 @@ fn maybe_start_capture(app: &AppHandle) {
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(1500));
             capture::begin(handle, OverlayMode::Record);
+        });
+    }
+    if std::env::var_os("SCREENX_TRIM_ON_START").is_some()
+        || std::env::var_os("SCREENX_TRIM_AUTO").is_some()
+    {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let state = handle.state::<AppState>();
+            let Some(row) = state.history.list("", 200).ok().and_then(|rows| {
+                rows.into_iter()
+                    .find(|row| row.kind == screenx_store::CaptureKind::Video)
+            }) else {
+                tracing::warn!("trim hook: no video row");
+                return;
+            };
+            if std::env::var_os("SCREENX_TRIM_ON_START").is_some()
+                && let Err(error) =
+                    crate::trim::trim_open(handle.clone(), handle.state(), row.id.clone())
+            {
+                tracing::warn!(%error, "trim hook: could not open trim window");
+            }
+            if std::env::var_os("SCREENX_TRIM_AUTO").is_some() {
+                let request = crate::trim::TrimRequest {
+                    id: row.id.clone(),
+                    start_ms: 500,
+                    end_ms: 3000,
+                };
+                match crate::trim::trim(&handle, &request) {
+                    Ok((path, bytes, duration)) => {
+                        tracing::info!(path = %path.display(), bytes, duration, "trim hook finished")
+                    }
+                    Err(error) => tracing::warn!(%error, "trim hook failed"),
+                }
+            }
         });
     }
     if std::env::var_os("SCREENX_CAPTURE_ON_START").is_none() {
@@ -281,6 +318,9 @@ pub fn run() {
             pin::pin_close,
             pin::pin_zoom,
             pin::pin_copy,
+            trim::trim_open,
+            trim::trim_close,
+            trim::recording_trim,
         ])
         .build(context)
         .expect("failed to build ScreenX")

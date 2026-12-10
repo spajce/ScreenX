@@ -308,7 +308,13 @@ fn auto_record(app: &AppHandle) {
             _ => screenx_record::RecordingFormat::Mp4,
         };
         let _ = handle.run_on_main_thread(move || {
-            if let Err(error) = crate::record::start(start_app, monitor, rect, recording_format) {
+            if let Err(error) = crate::record::start(
+                start_app,
+                monitor,
+                rect,
+                recording_format,
+                std::env::var("SCREENX_RECORD_AUDIO").as_deref() != Ok("0"),
+            ) {
                 tracing::warn!(%error, "auto record start failed");
             }
         });
@@ -733,6 +739,7 @@ pub enum CaptureIntent {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn overlay_commit(
     app: AppHandle,
     monitor_id: u32,
@@ -741,6 +748,7 @@ pub async fn overlay_commit(
     document: Option<String>,
     overlay_png: Option<String>,
     format: Option<String>,
+    audio: Option<bool>,
 ) -> Result<CommitResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         overlay::close(&app);
@@ -782,6 +790,7 @@ pub async fn overlay_commit(
                         monitor,
                         selection,
                         recording_format,
+                        audio.unwrap_or(true),
                     ) {
                         tracing::warn!(%error, "could not start recording");
                         let _ = start_app.emit_to(

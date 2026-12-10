@@ -34,18 +34,28 @@ assuming otherwise) and then:
   `tools/ffmpeg/bin/ffmpeg`, or the bundle resource dir; missing encoder = actionable start error.
 - **GIF:** scales to 800 px and appends to `GifWriter` with per-frame `delay` equal to the measured
   interval between frame starts. Cap 10 s.
+- **Audio (MP4):** pinray `AudioCapture::SystemMix` events are spooled to a temporary PCM sidecar
+  (`recorder_audio.rs`), head-padded/trimmed by at most 50 ms against the first video frame,
+  written as WAV, and muxed at the end with `-c:v copy -c:a aac -b:a 160k`. A failed audio path
+  keeps a valid silent video. Audio is on by default for MP4 and unavailable for GIF.
 
 Pacing: the loop duplicates the latest frame to hit 15 fps (`target = elapsed_ms * fps / 1000`),
 so a slow encode does not shorten the clip. Pause freezes encoded time; resume resets the interval.
-The HUD polls `recording_status` and shows elapsed time, frames, dimensions, and the format.
+The HUD polls `recording_status` and shows elapsed time, frames, dimensions, the format, and an
+Audio badge when audio is being captured.
 Stop inserts a `kind: "video"` (MP4) or `kind: "gif"` row, shows a toast, and emits
 `capture://committed`; cancel deletes the partial file. Close overlays before starting — otherwise
 the recording captures them.
 
-Open: system audio, window/monitor sources, trim/preview, signed sidecar packaging. Do not
-describe those as shipped.
+Trim: the viewer opens a `trim` window (`#trim=<id>`, `src/features/trim/TrimPage.tsx`); saving
+calls `recording_trim`, which reuses FFmpeg with `-ss/-to -c copy` (keyframe-aligned, no re-encode)
+and writes a `-trimmed.mp4` sibling plus a history row. Keep the copy-free rule: never re-encode a
+trim.
 
-## pinray specifics## pinray specifics
+Open: window/monitor sources, camera bubble, signed sidecar packaging. Do not describe those as
+shipped.
+
+## pinray specifics
 
 - Build with `CaptureSession::builder()`: `capture_source(region|window|monitor)`,
   `capture_cursor(shown|hidden)`, `audio(AudioCapture::SystemMix)`, `.frame_rate(max)`.

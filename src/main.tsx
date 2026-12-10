@@ -13,8 +13,12 @@ const toast = params.has("toast");
 const editorId = params.get("editor");
 const pinId = params.get("pin");
 const recorder = params.has("recorder");
+const trimId = params.get("trim");
 const EditorPage = lazy(() =>
   import("./features/editor/EditorPage").then((module) => ({ default: module.EditorPage })),
+);
+const TrimPage = lazy(() =>
+  import("./features/trim/TrimPage").then((module) => ({ default: module.TrimPage })),
 );
 const PinPage = lazy(() =>
   import("./features/pin/PinPage").then((module) => ({ default: module.PinPage })),
@@ -25,7 +29,7 @@ const monitorId = monitorParam ? Number(monitorParam) : null;
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root");
 
-if (monitorId !== null || toast || editorId || pinId || recorder) {
+if (monitorId !== null || toast || editorId || pinId || recorder || trimId) {
   document.documentElement.classList.add("dark");
   document.body.dataset.surface = recorder
     ? "recorder"
@@ -33,9 +37,11 @@ if (monitorId !== null || toast || editorId || pinId || recorder) {
       ? "toast"
       : editorId
         ? "editor"
-        : pinId
-          ? "pin"
-          : "overlay";
+        : trimId
+          ? "editor"
+          : pinId
+            ? "pin"
+            : "overlay";
 }
 
 createRoot(container).render(
@@ -45,6 +51,10 @@ createRoot(container).render(
     ) : editorId ? (
       <Suspense fallback={null}>
         <EditorPage captureId={editorId} />
+      </Suspense>
+    ) : trimId ? (
+      <Suspense fallback={null}>
+        <TrimPage captureId={trimId} />
       </Suspense>
     ) : pinId ? (
       <Suspense fallback={null}>

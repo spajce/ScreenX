@@ -46,6 +46,16 @@ export interface HistoryQuery {
   offset?: number;
 }
 
+export interface TrimResult {
+  captureId: string;
+  path: string;
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+  durationMs: number;
+}
+
 export interface PreviewAsset {
   path: string;
   width: number;
@@ -107,6 +117,7 @@ export interface RecordingStatus {
   width: number;
   height: number;
   format: RecordingFormat | "";
+  audio: boolean;
 }
 
 export interface RecordingResult {

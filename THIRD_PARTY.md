@@ -33,8 +33,8 @@ Shipped in the current build (versions are pinned by `Cargo.lock`):
 | tauri-plugin-single-instance | 2.5.5 | Apache-2.0 OR MIT | attribution only |
 | xcap | 0.9.11 | Apache-2.0 | attribution only |
 | image | 0.25.10 | MIT OR Apache-2.0 | attribution only |
-| pinray | 0.2.9 | MIT | attribution only |
-| FFmpeg | 7.1.1 (LGPL build) | LGPL-2.1-or-later | sidecar executable only; not distributed in the repo; build script + notice |
+| pinray | 0.2.9 | MIT | attribution only; system audio through ScreenCaptureKit (macOS) |
+| FFmpeg | 7.1.1 (LGPL build) | LGPL-2.1-or-later | sidecar executable only; H.264/HEVC encode and AAC remux; not distributed in the repo; build script + notice |
 | gif | 0.14.2 | MIT OR Apache-2.0 | attribution only |
 | rusqlite (bundled SQLite 3.x) | 0.43.0 | MIT | SQLite public-domain notice in About |
 | serde / serde_json | 1.x | Apache-2.0 OR MIT | attribution only |

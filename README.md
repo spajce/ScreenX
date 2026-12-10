@@ -36,10 +36,10 @@ redact, pin, OCR, or record — without leaving the keyboard.
   image insert. Copy, save, or export at source resolution.
 - **Pin** — float a capture above other windows for reference.
 - **Record** — a region to MP4 through the platform hardware encoder (VideoToolbox today, up to
-  5 minutes), or an animated GIF (≤ 10 s, 800 px) as an explicit option, with a pause/stop/cancel
-  HUD and history integration.
+  5 minutes) with system audio, or an animated GIF (≤ 10 s, 800 px) as an explicit option, with a
+  pause/stop/cancel HUD and history integration.
 - **Find again** — searchable local history with an in-app viewer (image zoom/pan, video and GIF
-  playback, Copy path, annotate, pin), including text recognized from screenshots.
+  playback, trim recordings, Copy path, annotate, pin), including text recognized from screenshots.
 - **Tools** — background removal, OCR, QR scan/generate, color picker, resize/convert/thumbnail.
 
 Local-first by design: no account, no telemetry, and no network access unless you explicitly

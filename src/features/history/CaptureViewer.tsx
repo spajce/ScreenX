@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import clsx from "clsx";
-import { Check, Copy, Film, Image as ImageIcon, Pencil, Pin, RotateCcw, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, Copy, Film, Image as ImageIcon, Pencil, Pin, RotateCcw, Scissors, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api, inTauri } from "../../lib/bridge";
 import { fileName, formatBytes, formatDimensions, formatDuration } from "../../lib/format";
 import type { CaptureSummary } from "../../lib/types";
@@ -204,6 +204,20 @@ export function CaptureViewer({
                 title="Annotate"
               >
                 <Pencil className="size-3.5" />
+              </Button>
+            ) : null}
+            {item.kind === "video" ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  void api.trimOpen(item.id).catch(() => undefined);
+                }}
+                aria-label="Trim recording"
+                title="Trim recording"
+              >
+                <Scissors className="size-3.5" />
               </Button>
             ) : null}
             {item.kind === "image" ? (

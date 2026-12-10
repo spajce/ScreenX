@@ -13,7 +13,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use pinray::{
-    CaptureEvent, CaptureSession, PixelFormat, Rect as CaptureRect, SourceId, VideoCaptureTarget,
+    AudioCapture, CaptureEvent, CaptureSession, PixelFormat, Rect as CaptureRect, SourceId,
+    VideoCaptureTarget,
 };
 use screenx_capture::MonitorInfo;
 use screenx_core::{Result, ScreenxError};
@@ -28,7 +29,8 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindowB
 use crate::capture::save;
 use crate::capture::{CommitResult, ToastPayload, show_toast};
 use crate::error::AppError;
-use crate::mp4::{Mp4Encoder, locate_ffmpeg};
+use crate::mp4::{Mp4Encoder, locate_ffmpeg, remux_audio};
+use crate::recorder_audio::AudioSink;
 use crate::state::AppState;
 
 const HUD_LABEL: &str = "recorder";
@@ -76,6 +78,7 @@ pub struct RecordingStatus {
     pub width: u32,
     pub height: u32,
     pub format: String,
+    pub audio: bool,
 }
 
 /// What the stop command hands back to the HUD.
@@ -116,6 +119,7 @@ struct Active {
     stop: Arc<AtomicBool>,
     cancel: Arc<AtomicBool>,
     frames: Arc<AtomicU64>,
+    audio: bool,
     done: Arc<Mutex<Option<Outcome>>>,
     handle: Option<JoinHandle<()>>,
 }
@@ -148,6 +152,7 @@ impl RecordingRuntime {
                 width: active.width,
                 height: active.height,
                 format: format_label(active.format).to_string(),
+                audio: active.audio,
             },
             None => RecordingStatus {
                 active: false,
@@ -157,6 +162,7 @@ impl RecordingRuntime {
                 width: 0,
                 height: 0,
                 format: String::new(),
+                audio: false,
             },
         }
     }
@@ -243,6 +249,7 @@ pub fn start(
     monitor: MonitorInfo,
     rect: screenx_core::Rect,
     format: RecordingFormat,
+    audio: bool,
 ) -> Result<RecordingStatus> {
     let state = app.state::<AppState>();
     if state.recording.is_busy() {
@@ -266,6 +273,7 @@ pub fn start(
     } else {
         None
     };
+    let audio = audio && format == RecordingFormat::Mp4;
     let paused = Arc::new(AtomicBool::new(false));
     let stop = Arc::new(AtomicBool::new(false));
     let cancel = Arc::new(AtomicBool::new(false));
@@ -281,6 +289,7 @@ pub fn start(
     let worker_path = path.clone();
     let worker_format = format;
     let worker_ffmpeg = ffmpeg;
+    let worker_audio = audio;
     let display = display_target(&monitor);
     let monitor_name = monitor.name.clone();
 
@@ -294,6 +303,7 @@ pub fn start(
                 &worker_path,
                 worker_format,
                 worker_ffmpeg.clone(),
+                worker_audio,
                 worker_stop.clone(),
                 worker_cancel.clone(),
                 worker_paused.clone(),
@@ -397,6 +407,7 @@ pub fn start(
             stop,
             cancel,
             frames,
+            audio,
             done,
             handle: Some(handle),
         });
@@ -453,12 +464,13 @@ fn record_loop(
     path: &std::path::Path,
     format: RecordingFormat,
     ffmpeg: Option<PathBuf>,
+    audio: bool,
     stop: Arc<AtomicBool>,
     cancel: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
     frames: Arc<AtomicU64>,
 ) -> Result<Option<(PathBuf, u64, u64)>> {
-    let mut session = CaptureSession::builder()
+    let mut builder = CaptureSession::builder()
         .video_target(display)
         .crop_rect(Some(CaptureRect {
             x: rect.x,
@@ -467,7 +479,11 @@ fn record_loop(
             height: rect.height,
         }))
         .frame_rate(Some(FRAMES_PER_SECOND))
-        .pixel_format(PixelFormat::Bgra8888)
+        .pixel_format(PixelFormat::Bgra8888);
+    if audio {
+        builder = builder.audio(AudioCapture::SystemMix);
+    }
+    let mut session = builder
         .build()
         .map_err(|error| ScreenxError::Capture(format!("start recorder: {error}")))?;
     session
@@ -477,6 +493,8 @@ fn record_loop(
     // Keep stdio slots early so we can drop stdin before waiting on the child.
     let mut mp4_encoder: Option<Mp4Encoder> = None;
     let mut writer: Option<GifWriter> = None;
+    let mut audio_sink: Option<AudioSink> = None;
+    let mut first_video_ns: Option<i64> = None;
     let mut last_rgba: Option<(Vec<u8>, u32, u32)> = None;
     let max_edge = format_max_edge(format);
     let cap_secs = format_cap_secs(format);
@@ -510,7 +528,32 @@ fn record_loop(
             }
 
             match session.next_event(Some(Duration::from_millis(15))) {
+                Ok(CaptureEvent::Audio(frame)) => {
+                    if !paused.load(Ordering::Relaxed) {
+                        if audio_sink.is_none() {
+                            let directory =
+                                path.parent().unwrap_or_else(|| std::path::Path::new("."));
+                            let stem = path
+                                .file_stem()
+                                .and_then(|stem| stem.to_str())
+                                .unwrap_or("recording");
+                            match AudioSink::create(directory, stem) {
+                                Ok(sink) => audio_sink = Some(sink),
+                                Err(error) => {
+                                    tracing::warn!(%error, "could not spool system audio")
+                                }
+                            }
+                        }
+                        if let Some(sink) = audio_sink.as_mut()
+                            && !sink.push(&frame)
+                        {
+                            tracing::warn!("unsupported audio packet; continuing without sound");
+                            audio_sink = None;
+                        }
+                    }
+                }
                 Ok(CaptureEvent::Video(frame)) => {
+                    first_video_ns.get_or_insert(frame.stream_time_ns);
                     if !paused.load(Ordering::Relaxed) {
                         let scaled = crop_and_scale(
                             &frame,
@@ -530,7 +573,6 @@ fn record_loop(
                     tracing::warn!(written, "recorder stream ended");
                     break;
                 }
-                Ok(_) => {}
                 Err(pinray::PinrayError::Timeout(_)) => {}
                 Err(error) => {
                     tracing::warn!(%error, "recorder event error");
@@ -629,10 +671,41 @@ fn record_loop(
             return match mp4_encoder {
                 Some(encoder) if cancel.load(Ordering::Relaxed) || encoder.frames() == 0 => {
                     encoder.abort();
+                    if let Some(sink) = audio_sink.take()
+                        && let Ok(Some(track)) = sink.finish(None)
+                    {
+                        let _ = std::fs::remove_file(&track.wav_path);
+                    }
                     Ok(None)
                 }
                 Some(encoder) => {
-                    let (finished, bytes) = encoder.finish()?;
+                    let (finished, mut bytes) = encoder.finish()?;
+                    if let Some(sink) = audio_sink.take() {
+                        match sink.finish(first_video_ns) {
+                            Ok(Some(track)) => {
+                                let ffmpeg = ffmpeg.as_deref().ok_or_else(|| {
+                                    ScreenxError::Other(
+                                        "the MP4 encoder is not available for audio muxing".into(),
+                                    )
+                                })?;
+                                match remux_audio(ffmpeg, &finished, &track.wav_path) {
+                                    Ok(path) => {
+                                        bytes = std::fs::metadata(&path)
+                                            .map(|meta| meta.len())
+                                            .unwrap_or(bytes);
+                                    }
+                                    Err(error) => {
+                                        tracing::warn!(%error, "system audio was not muxed")
+                                    }
+                                }
+                                let _ = std::fs::remove_file(&track.wav_path);
+                            }
+                            Ok(None) => {}
+                            Err(error) => {
+                                tracing::warn!(%error, "could not finish the audio spool")
+                            }
+                        }
+                    }
                     Ok(Some((finished, bytes, written)))
                 }
                 None => Ok(None),

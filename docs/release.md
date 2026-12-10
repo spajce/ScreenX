@@ -31,7 +31,11 @@ pnpm tauri build --target universal-apple-darwin   # macOS universal
 | Linux | `.deb`, `.rpm`, AppImage; x86_64 |
 
 FFmpeg ships as an LGPL sidecar (PLAN.md §11) from M3 onward; verify `licenses/ffmpeg/` exists in
-the bundle before shipping.
+the bundle before shipping. The build must include the platform hardware encoder and the native
+`aac` encoder used to mux the system-audio WAV; both are LGPL-compatible in our configuration
+(`--disable-gpl --disable-nonfree`). On macOS, sign the sidecar with the same Developer ID and
+hardened runtime, and keep `com.apple.security.device.audio-input` off (we capture system audio
+through ScreenCaptureKit, not the microphone).
 
 ## Signing
 

@@ -16,6 +16,7 @@ import type {
   OverlayMode,
   PinPayload,
   PreviewAsset,
+  TrimResult,
   RecordingResult,
   RecordingFormat,
   RecordingStatus,
@@ -120,6 +121,10 @@ export const api = {
   },
   deleteCapture: (id: string) => call<void>("history_delete", { id }),
   previewAsset: (id: string) => call<PreviewAsset>("preview_asset", { id }),
+  trimOpen: (id: string) => call<void>("trim_open", { id }),
+  trimClose: () => call<void>("trim_close"),
+  recordingTrim: (request: { id: string; startMs: number; endMs: number }) =>
+    call<TrimResult>("recording_trim", { request }),
   getSettings: () => call<Settings>("settings_get"),
   setSettings: (settings: Settings) => call<Settings>("settings_set", { settings }),
 
@@ -133,6 +138,7 @@ export const api = {
     document: string | null = null,
     overlayPng: string | null = null,
     format: RecordingFormat | null = null,
+    audio: boolean | null = null,
   ) =>
     call<CommitResult>("overlay_commit", {
       monitorId,
@@ -141,6 +147,7 @@ export const api = {
       document,
       overlayPng,
       format,
+      audio,
     }),
   overlayCancel: () => call<void>("overlay_cancel"),
   overlayColor: (monitorId: number, x: number, y: number) =>

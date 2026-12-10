@@ -98,6 +98,15 @@ fn maybe_start_capture(app: &AppHandle) {
         std::thread::sleep(std::time::Duration::from_millis(1500));
         capture::begin(handle, OverlayMode::Region);
     });
+    // Regression hook: a second region capture in the same process must not
+    // reopen with the previous rectangle pre-filled.
+    if std::env::var_os("SCREENX_CAPTURE_TWICE").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(13));
+            capture::begin(handle, OverlayMode::Region);
+        });
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

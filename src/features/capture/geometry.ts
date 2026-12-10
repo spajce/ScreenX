@@ -1,4 +1,4 @@
-import type { Rect, WindowPayload } from "../../lib/types";
+import type { FramePayload, Rect, WindowPayload } from "../../lib/types";
 
 export type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -8,6 +8,35 @@ export interface SnapLines {
 }
 
 export const MIN_SIZE = 2;
+
+/**
+ * The first selection for an overlay. Only `last` pre-fills: region, window and
+ * fullscreen always start empty, otherwise every capture would reopen with the
+ * previous rectangle already drawn.
+ */
+export function initialSelection(
+  frame: Pick<FramePayload, "mode" | "monitor" | "lastRect">,
+  demo: boolean,
+): Rect | null {
+  if (demo) {
+    return {
+      x: Math.round(frame.monitor.width * 0.18),
+      y: Math.round(frame.monitor.height * 0.22),
+      width: Math.round(frame.monitor.width * 0.5),
+      height: Math.round(frame.monitor.height * 0.42),
+    };
+  }
+  if (frame.mode === "monitor") {
+    return { x: 0, y: 0, width: frame.monitor.width, height: frame.monitor.height };
+  }
+  if (frame.mode === "last" && frame.lastRect) {
+    return clampSelection(frame.lastRect, {
+      width: frame.monitor.width,
+      height: frame.monitor.height,
+    });
+  }
+  return null;
+}
 export const SNAP_THRESHOLD = 6;
 
 export function clamp(value: number, min: number, max: number): number {

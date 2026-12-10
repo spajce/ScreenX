@@ -8,7 +8,7 @@ import { renderAnnotations } from "../editor/render";
 import type { FramePayload, OverlayMode, Rect, WindowPayload } from "../../lib/types";
 import {
   buildSnapLines,
-  clampSelection,
+  initialSelection,
   MIN_SIZE,
   moveSelection,
   normalizeSelection,
@@ -91,28 +91,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
         setWindows(list);
         const nextMode: OverlayMode = loaded.mode === "last" ? "region" : loaded.mode;
         setMode(nextMode);
-        if (demoAnnotate) {
-          setSelection({
-            x: Math.round(loaded.monitor.width * 0.18),
-            y: Math.round(loaded.monitor.height * 0.22),
-            width: Math.round(loaded.monitor.width * 0.5),
-            height: Math.round(loaded.monitor.height * 0.42),
-          });
-        } else if (nextMode === "monitor") {
-          setSelection({
-            x: 0,
-            y: 0,
-            width: loaded.monitor.width,
-            height: loaded.monitor.height,
-          });
-        } else if (loaded.lastRect) {
-          setSelection(
-            clampSelection(loaded.lastRect, {
-              width: loaded.monitor.width,
-              height: loaded.monitor.height,
-            }),
-          );
-        }
+        setSelection(initialSelection(loaded, demoAnnotate));
       })
       .catch((reason: unknown) => {
         if (!alive) return;

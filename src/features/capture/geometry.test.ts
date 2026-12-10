@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildSnapLines,
   clampSelection,
+  initialSelection,
   MIN_SIZE,
   moveSelection,
   normalizeSelection,
@@ -11,7 +12,7 @@ import {
   toPhysical,
   windowAt,
 } from "./geometry";
-import type { WindowPayload } from "../../lib/types";
+import type { MonitorInfo, WindowPayload } from "../../lib/types";
 
 const bounds = { width: 1440, height: 900 };
 
@@ -128,5 +129,52 @@ describe("selection geometry", () => {
       height: 200,
     });
     expect(windowAt({ x: 3000, y: 10 }, windows, bounds)).toBeNull();
+  });
+});
+
+describe("initialSelection", () => {
+  const monitor: MonitorInfo = {
+    id: 1,
+    name: "Display",
+    x: 0,
+    y: 0,
+    width: 1440,
+    height: 900,
+    scaleFactor: 2,
+    isPrimary: true,
+  };
+  const lastRect = { x: 100, y: 80, width: 400, height: 300 };
+
+  it("starts region captures empty, even when a last rectangle exists", () => {
+    expect(initialSelection({ mode: "region", monitor, lastRect }, false)).toBeNull();
+  });
+
+  it("clamps the previous rectangle for last-region captures", () => {
+    expect(initialSelection({ mode: "last", monitor, lastRect }, false)).toMatchObject(lastRect);
+    const huge = { x: -50, y: -20, width: 2000, height: 1200 };
+    expect(initialSelection({ mode: "last", monitor, lastRect: huge }, false)).toEqual({
+      x: 0,
+      y: 0,
+      width: 1440,
+      height: 900,
+    });
+  });
+
+  it("selects the whole monitor for monitor captures", () => {
+    expect(initialSelection({ mode: "monitor", monitor, lastRect: null }, false)).toEqual({
+      x: 0,
+      y: 0,
+      width: 1440,
+      height: 900,
+    });
+  });
+
+  it("keeps the demo rectangle before the user touches it", () => {
+    expect(initialSelection({ mode: "region", monitor, lastRect: null }, true)).toEqual({
+      x: 259,
+      y: 198,
+      width: 720,
+      height: 378,
+    });
   });
 });

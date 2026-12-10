@@ -311,6 +311,39 @@ export function alignNodes(doc: EditorDocument, ids: string[], edge: AlignEdge):
   };
 }
 
+/** Rotates the selection around its own center, moving boxes and adding to each rotation. */
+export function rotateNodes(doc: EditorDocument, ids: string[], deltaDegrees: number): EditorDocument {
+  const selected = doc.nodes.filter((node) => ids.includes(node.id));
+  const bounds = selectionBounds(selected);
+  if (!bounds || selected.length < 2 || deltaDegrees === 0) return doc;
+  const centerX = bounds.x + bounds.width / 2;
+  const centerY = bounds.y + bounds.height / 2;
+  const radians = (deltaDegrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => {
+      if (!ids.includes(node.id)) return node;
+      const nodeCenterX = node.box.x + node.box.width / 2;
+      const nodeCenterY = node.box.y + node.box.height / 2;
+      const offsetX = nodeCenterX - centerX;
+      const offsetY = nodeCenterY - centerY;
+      const nextX = centerX + offsetX * cos - offsetY * sin;
+      const nextY = centerY + offsetX * sin + offsetY * cos;
+      return {
+        ...node,
+        box: {
+          ...node.box,
+          x: Math.round(nextX - node.box.width / 2) + 0,
+          y: Math.round(nextY - node.box.height / 2) + 0,
+        },
+        rotation: ((node.rotation + deltaDegrees) % 360 + 360) % 360,
+      };
+    }),
+  };
+}
+
 export function buildImageNode(
   doc: EditorDocument,
   path: string,

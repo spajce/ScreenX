@@ -158,7 +158,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
         setError(reason instanceof Error ? reason.message : String(reason));
       });
     },
-    [annotating, busy, frame, monitorId, selection],
+    [busy, frame, monitorId, selection],
   );
 
   const sampleColor = useCallback(
@@ -462,6 +462,8 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
 
       <div className="pointer-events-none absolute inset-x-0 top-10 z-30 flex justify-center">
         <div
+          role="toolbar"
+          aria-label="Capture actions"
           className="pointer-events-auto flex items-center gap-1 rounded-full border border-line/80 bg-surface/95 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.55)] backdrop-blur"
           onPointerDown={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
@@ -471,6 +473,8 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
               key={entry.mode}
               type="button"
               onClick={() => selectMode(entry.mode)}
+              aria-pressed={mode === entry.mode}
+              aria-keyshortcuts={entry.key}
               className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 mode === entry.mode
                   ? "bg-accent text-accent-ink"
@@ -486,6 +490,8 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
             type="button"
             onClick={() => setAnnotating((current) => !current)}
             disabled={busy || !selection}
+            aria-pressed={annotating}
+            aria-keyshortcuts="A"
             title="Annotate the selection before capturing (A)"
             className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
               annotating
@@ -503,6 +509,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
             type="button"
             onClick={() => commit()}
             disabled={busy || !selection}
+            aria-keyshortcuts="Enter"
             className="rounded-full bg-fg/10 px-2.5 py-1 text-[11px] font-medium text-fg transition-colors hover:bg-fg/15 disabled:opacity-40"
           >
             {busy ? "Copying…" : "Capture ↵"}
@@ -511,7 +518,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2">
-        <span className="rounded-full border border-line/70 bg-surface/90 px-3 py-1 text-[11px] text-muted shadow-lg backdrop-blur">
+        <span role="status" aria-live="polite" className="rounded-full border border-line/70 bg-surface/90 px-3 py-1 text-[11px] text-muted shadow-lg backdrop-blur">
           {annotating
             ? "Draw inside the selection · Enter captures · Esc hides (keeps) annotations"
             : selection

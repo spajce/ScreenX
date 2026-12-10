@@ -22,7 +22,7 @@ export function Toast() {
   if (!payload) return <div className="h-full w-full bg-transparent" />;
 
   return (
-    <div className="flex h-full w-full animate-toast-in items-end justify-end bg-transparent p-2">
+    <div role="status" aria-live="polite" className="flex h-full w-full animate-toast-in items-end justify-end bg-transparent p-2">
       <div className="flex w-[340px] items-center gap-3 rounded-xl border border-line/80 bg-surface/95 px-3.5 py-3 shadow-[0_16px_40px_rgba(0,0,0,0.45)] backdrop-blur">
         <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-ok/15 text-ok">
           <Check className="size-4" aria-hidden />

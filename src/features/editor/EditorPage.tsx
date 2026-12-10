@@ -41,6 +41,7 @@ import {
   raiseNode,
   removeEffect,
   removeNode,
+  rotateNodes,
   sanitizeDocument,
   setCrop,
   updateEffect,
@@ -492,7 +493,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <nav className="flex w-[52px] shrink-0 flex-col items-center gap-1 border-r border-line py-2">
+        <nav aria-label="Tools" className="flex w-[52px] shrink-0 flex-col items-center gap-1 border-r border-line py-2">
           {TOOLS.map((item) => (
             <button
               key={item.tool}
@@ -504,6 +505,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
               title={`${item.label} (${item.key})`}
               aria-label={`${item.label} (${item.key})`}
               aria-pressed={tool === item.tool}
+              aria-keyshortcuts={item.key.toUpperCase()}
               className={`grid size-9 place-items-center rounded-lg transition-colors ${
                 tool === item.tool ? "bg-accent/15 text-accent ring-1 ring-accent/40" : "text-muted hover:bg-raised hover:text-fg"
               }`}
@@ -583,6 +585,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
               <MultiInspector
                 count={selected.length}
                 onAlign={(edge) => apply(alignNodes(doc, selectedIds, edge))}
+                onRotate={(angle) => apply(rotateNodes(doc, selectedIds, angle))}
                 onRaise={() => {
                   let next = doc;
                   for (const id of selectedIds) next = raiseNode(next, id);
@@ -666,7 +669,15 @@ export function EditorPage({ captureId }: { captureId: string }) {
                 Draft restored · start fresh
               </button>
             ) : null}
-            {error ? <p className="text-danger">{error}</p> : status ? <p className="text-muted">{status}</p> : null}
+            {error ? (
+              <p role="alert" className="text-danger">
+                {error}
+              </p>
+            ) : status ? (
+              <p role="status" aria-live="polite" className="text-muted">
+                {status}
+              </p>
+            ) : null}
             <p className="mt-1 text-subtle">Annotations render at source resolution. Blur and pixelate run in Rust on export.</p>
           </div>
         </aside>
@@ -838,12 +849,14 @@ function NodeInspector({
 function MultiInspector({
   count,
   onAlign,
+  onRotate,
   onRaise,
   onLower,
   onDelete,
 }: {
   count: number;
   onAlign: (edge: AlignEdge) => void;
+  onRotate: (angle: number) => void;
   onRaise: () => void;
   onLower: () => void;
   onDelete: () => void;
@@ -871,6 +884,21 @@ function MultiInspector({
             <Trash2 size={14} />
           </button>
         </div>
+      </div>
+      <p className="mt-3 text-[11px] text-muted">Rotate</p>
+      <div className="mt-1.5 grid grid-cols-4 gap-1">
+        {[-90, -15, 15, 90].map((angle) => (
+          <button
+            key={angle}
+            type="button"
+            onClick={() => onRotate(angle)}
+            title={`Rotate ${Math.abs(angle)}° ${angle < 0 ? "counter-clockwise" : "clockwise"}`}
+            aria-label={`Rotate ${Math.abs(angle)} degrees ${angle < 0 ? "counter-clockwise" : "clockwise"}`}
+            className="rounded-md bg-raised py-1.5 text-[11px] font-medium tabular-nums text-muted hover:text-fg"
+          >
+            {angle > 0 ? `+${angle}` : angle}°
+          </button>
+        ))}
       </div>
       <p className="mt-3 text-[11px] text-muted">Align</p>
       <div className="mt-1.5 grid grid-cols-6 gap-1">

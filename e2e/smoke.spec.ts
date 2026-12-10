@@ -32,3 +32,17 @@ test("rail navigates between history and settings", async ({ page }) => {
   await page.getByRole("button", { name: "History" }).click();
   await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
 });
+
+test("settings switches are operable from the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings" }).click();
+
+  const toggle = page.getByRole("switch").first();
+  const before = await toggle.getAttribute("aria-checked");
+  await toggle.focus();
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Space");
+
+  await expect(toggle).toHaveAttribute("aria-checked", before === "true" ? "false" : "true");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});

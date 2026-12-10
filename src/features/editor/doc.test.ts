@@ -15,6 +15,7 @@ import {
   normalizeRect,
   outputSize,
   raiseNode,
+  rotateNodes,
   scaleDocument,
   setCrop,
 } from "./doc";
@@ -120,6 +121,22 @@ describe("editor document helpers", () => {
     expect(bottom.nodes[0].box.y).toBe(100);
     expect(bottom.nodes[1].box.y).toBe(60);
     expect(alignNodes(withTwo, [first.id], "left")).toBe(withTwo);
+  });
+
+  it("rotates a pair around the group center", () => {
+    const first = buildNode("rect", { start: { x: 10, y: 10 }, end: { x: 30, y: 30 }, square: false }, doc, defaultStyle())!;
+    const second = buildNode("rect", { start: { x: 90, y: 70 }, end: { x: 110, y: 90 }, square: false }, doc, defaultStyle())!;
+    const current = rotateNodes({ ...doc, nodes: [first, second] }, [first.id, second.id], 90);
+    expect(current.nodes[0].box).toMatchObject({ x: 80, y: 0 });
+    expect(current.nodes[1].box).toMatchObject({ x: 20, y: 80 });
+    expect(current.nodes[0].rotation).toBe(90);
+    expect(current.nodes[1].rotation).toBe(90);
+  });
+
+  it("leaves a single-node rotation to the transformer", () => {
+    const first = buildNode("rect", { start: { x: 10, y: 10 }, end: { x: 30, y: 30 }, square: false }, doc, defaultStyle())!;
+    const current = { ...doc, nodes: [first] };
+    expect(rotateNodes(current, [first.id], 45)).toBe(current);
   });
 });
 

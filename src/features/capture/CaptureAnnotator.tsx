@@ -312,6 +312,8 @@ export const CaptureAnnotator = forwardRef<CaptureAnnotatorHandle, Props>(
         aria-hidden={!active}
       >
         <div
+          role="toolbar"
+          aria-label="Annotation tools"
           className={`pointer-events-auto absolute left-0 flex items-center gap-0.5 rounded-xl border border-line/80 bg-surface/95 p-1 shadow-[0_10px_35px_rgba(0,0,0,0.6)] backdrop-blur ${
             selection.y > 64 ? "bottom-full mb-2" : "top-1"
           }`}
@@ -336,6 +338,7 @@ export const CaptureAnnotator = forwardRef<CaptureAnnotatorHandle, Props>(
               key={swatch}
               type="button"
               aria-label={`Color ${swatch}`}
+              aria-pressed={color === swatch}
               onClick={() => setColor(swatch)}
               className="grid size-6 place-items-center rounded-md"
             >

@@ -29,6 +29,8 @@ redact, pin, OCR, or record — without leaving the keyboard.
 
 ![Recorder HUD with elapsed time, frame count, pause, stop, and cancel](docs/screenshots/recorder.png)
 
+![Trim window with a span preview and copy-only save](docs/screenshots/trim.png)
+
 ## What it does
 
 - **Capture** — region, window, monitor, fullscreen, or last region, from a frozen-frame overlay

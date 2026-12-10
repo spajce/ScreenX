@@ -1,4 +1,4 @@
-export type Page = "history" | "settings";
+export type Page = "history" | "settings" | "tools";
 
 export interface MonitorInfo {
   id: number;
@@ -14,13 +14,7 @@ export interface MonitorInfo {
 export type CaptureKind = "image" | "video" | "gif" | "file";
 
 export type CaptureMode =
-  | "region"
-  | "window"
-  | "monitor"
-  | "screen"
-  | "last"
-  | "scrolling"
-  | "recording";
+  "region" | "window" | "monitor" | "screen" | "last" | "scrolling" | "recording";
 
 export interface CaptureSummary {
   id: string;
@@ -216,4 +210,30 @@ export interface EditorExportArgs {
   overlayPng: string | null;
   format: "png" | "jpeg" | "webp";
   action: "copy" | "save";
+}
+
+/** A decoded QR symbol returned by the vision engine. */
+export interface QrDetection {
+  text: string;
+  format: string;
+}
+
+/** A rendered QR code saved next to captures. */
+export interface GeneratedQr {
+  path: string;
+  previewPath: string;
+  fileName: string;
+  width: number;
+  height: number;
+}
+
+/** A resized or re-encoded copy of an image capture. */
+export interface ExportedCopy {
+  captureId: string;
+  path: string;
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+  format: string;
 }

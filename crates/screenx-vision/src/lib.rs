@@ -1,3 +1,7 @@
+pub mod qr;
+
+pub use qr::{QrDetection, generate as generate_qr, scan as scan_qr};
+
 use screenx_core::{Rect, Result, ScreenxError};
 
 /// A recognized text block with a confidence score in `0..=1`.

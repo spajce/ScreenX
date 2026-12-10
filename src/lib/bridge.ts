@@ -11,11 +11,14 @@ import type {
   ExportResult,
   ImportedImage,
   FramePayload,
+  GeneratedQr,
   HistoryQuery,
   MonitorInfo,
   OverlayMode,
   PinPayload,
   PreviewAsset,
+  ExportedCopy,
+  QrDetection,
   TrimResult,
   RecordingResult,
   RecordingFormat,
@@ -126,6 +129,10 @@ export const api = {
   trimClose: () => call<void>("trim_close"),
   recordingTrim: (request: { id: string; startMs: number; endMs: number }) =>
     call<TrimResult>("recording_trim", { request }),
+  qrScan: (captureId: string) => call<QrDetection | null>("qr_scan", { captureId }),
+  exportCopy: (captureId: string, format: "png" | "jpeg" | "webp", maxEdge?: number) =>
+    call<ExportedCopy>("export_copy", { captureId, format, maxEdge: maxEdge ?? null }),
+  qrGenerate: (text: string, size?: number) => call<GeneratedQr>("qr_generate", { text, size }),
   getSettings: () => call<Settings>("settings_get"),
   setSettings: (settings: Settings) => call<Settings>("settings_set", { settings }),
 

@@ -1,10 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import clsx from "clsx";
-import { Check, Copy, Film, Image as ImageIcon, Pencil, Pin, RotateCcw, Scissors, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Download,
+  Film,
+  Image as ImageIcon,
+  Loader2,
+  Pencil,
+  Pin,
+  QrCode,
+  RotateCcw,
+  Scissors,
+  Trash2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { api, inTauri } from "../../lib/bridge";
 import { fileName, formatBytes, formatDimensions, formatDuration } from "../../lib/format";
-import type { CaptureSummary } from "../../lib/types";
+import type { CaptureSummary, QrDetection } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 import { Kbd } from "../../components/ui/Kbd";
 
@@ -13,10 +29,12 @@ export function CaptureViewer({
   item,
   onClose,
   onOpenEditor,
+  onChanged,
 }: {
   item: CaptureSummary;
   onClose: () => void;
   onOpenEditor?: (id: string) => void;
+  onChanged?: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const mediaRef = useRef<HTMLDivElement>(null);
@@ -29,6 +47,14 @@ export function CaptureViewer({
   const [assetPath, setAssetPath] = useState<string | null>(null);
   const [durationMs, setDurationMs] = useState<number | null>(null);
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
+  const [qr, setQr] = useState<QrDetection | null>(null);
+  const [qrState, setQrState] = useState<"idle" | "busy" | "none">("idle");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState<"png" | "jpeg" | "webp">("png");
+  const [exportEdge, setExportEdge] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const isRecording = item.kind === "gif" || item.kind === "video";
   const desktop = inTauri();
@@ -84,7 +110,10 @@ export function CaptureViewer({
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  const clampZoom = useCallback((value: number) => Math.min(4, Math.max(1, Number(value.toFixed(2)))), []);
+  const clampZoom = useCallback(
+    (value: number) => Math.min(4, Math.max(1, Number(value.toFixed(2)))),
+    [],
+  );
 
   function resetView() {
     setZoom(1);
@@ -105,6 +134,16 @@ export function CaptureViewer({
     } else if (!event.shiftKey && document.activeElement === last) {
       event.preventDefault();
       first.focus();
+    }
+  }
+
+  async function copyQrText(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
     }
   }
 
@@ -148,7 +187,9 @@ export function CaptureViewer({
             {isRecording ? <Film className="size-3.5" /> : <ImageIcon className="size-3.5" />}
           </span>
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-medium text-fg">{item.title ?? fileName(item.path)}</p>
+            <p className="truncate text-[13px] font-medium text-fg">
+              {item.title ?? fileName(item.path)}
+            </p>
             <p className="truncate font-mono text-[11px] text-subtle">
               {formatDimensions(shownWidth, shownHeight)} · {formatBytes(item.bytes)}
               {durationMs != null ? ` · ${formatDuration(durationMs)}` : ""}
@@ -191,6 +232,46 @@ export function CaptureViewer({
                   <RotateCcw className="size-3.5" />
                 </Button>
               </>
+            ) : null}
+            {item.kind === "image" && desktop ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setExportOpen((open) => !open);
+                  setExportError(null);
+                }}
+                aria-label="Export a copy"
+                title="Export a copy (resize or convert)"
+                aria-pressed={exportOpen}
+              >
+                <Download className="size-3.5" />
+              </Button>
+            ) : null}
+            {item.kind === "image" && desktop ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={async () => {
+                  setQrState("busy");
+                  try {
+                    const detection = await api.qrScan(item.id);
+                    if (detection) {
+                      setQr(detection);
+                      setQrState("idle");
+                    } else {
+                      setQrState("none");
+                    }
+                  } catch {
+                    setQrState("none");
+                  }
+                }}
+                disabled={qrState === "busy"}
+                aria-label="Scan QR code"
+                title="Scan QR code"
+              >
+                <QrCode className="size-3.5" />
+              </Button>
             ) : null}
             {item.kind === "image" && onOpenEditor ? (
               <Button
@@ -250,11 +331,87 @@ export function CaptureViewer({
             >
               <Trash2 className="size-3.5" />
             </Button>
-            <Button autoFocus variant="ghost" size="sm" onClick={onClose} aria-label="Close preview" title="Close (Esc)">
+            <Button
+              autoFocus
+              variant="ghost"
+              size="sm"
+              onClick={onClose}
+              aria-label="Close preview"
+              title="Close (Esc)"
+            >
               <X className="size-4" />
             </Button>
           </div>
         </header>
+        {exportOpen ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-4 py-2 text-[12px]">
+            <span className="text-muted">Export a copy</span>
+            <select
+              aria-label="Output format"
+              value={exportFormat}
+              onChange={(event) => setExportFormat(event.target.value as "png" | "jpeg" | "webp")}
+              className="rounded-control border border-line bg-surface px-2 py-1 text-[12px] text-fg"
+            >
+              <option value="png">PNG</option>
+              <option value="jpeg">JPEG</option>
+              <option value="webp">WebP</option>
+            </select>
+            <select
+              aria-label="Maximum edge"
+              value={exportEdge}
+              onChange={(event) => setExportEdge(Number(event.target.value))}
+              className="rounded-control border border-line bg-surface px-2 py-1 text-[12px] text-fg"
+            >
+              <option value={0}>Original size</option>
+              <option value={256}>256 px</option>
+              <option value={1024}>1024 px</option>
+              <option value={2048}>2048 px</option>
+              <option value={4096}>4096 px</option>
+            </select>
+            <Button
+              size="sm"
+              onClick={async () => {
+                setExporting(true);
+                setExportError(null);
+                try {
+                  const copy = await api.exportCopy(
+                    item.id,
+                    exportFormat,
+                    exportEdge > 0 ? exportEdge : undefined,
+                  );
+                  setExported(copy.fileName);
+                  onChanged?.();
+                } catch (reason) {
+                  setExportError(
+                    reason instanceof Error ? reason.message : "The copy could not be written.",
+                  );
+                } finally {
+                  setExporting(false);
+                }
+              }}
+              disabled={exporting}
+            >
+              {exporting ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Download className="size-3.5" />
+              )}
+              Save copy
+            </Button>
+            {exported ? (
+              <span className="truncate font-mono text-[11px] text-ok">Saved {exported}</span>
+            ) : null}
+            {exportError ? <span className="text-danger">{exportError}</span> : null}
+            <button
+              type="button"
+              className="ml-auto text-muted hover:text-fg"
+              onClick={() => setExportOpen(false)}
+              aria-label="Close export options"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : null}
 
         <div
           ref={mediaRef}
@@ -287,7 +444,9 @@ export function CaptureViewer({
             <div className="flex max-h-[70vh] w-full max-w-2xl flex-col items-center justify-center gap-3 rounded-[6px] border border-line bg-[linear-gradient(135deg,var(--color-raised),var(--color-surface))] p-16 text-center">
               <ImageIcon className="size-8 text-subtle" strokeWidth={1.5} aria-hidden />
               <p className="text-[13px] text-muted">Image previews open in the desktop app.</p>
-              <p className="max-w-md truncate font-mono text-[11px] text-subtle">{fileName(item.path)}</p>
+              <p className="max-w-md truncate font-mono text-[11px] text-subtle">
+                {fileName(item.path)}
+              </p>
             </div>
           ) : failed ? (
             <div className="flex flex-col items-center gap-2 text-center">
@@ -307,7 +466,9 @@ export function CaptureViewer({
               className="max-h-[70vh] max-w-full rounded-[6px] bg-black"
               onLoadedMetadata={(event) => {
                 const video = event.currentTarget;
-                setDurationMs(Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : null);
+                setDurationMs(
+                  Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : null,
+                );
                 if (video.videoWidth > 0) {
                   setVideoSize({ width: video.videoWidth, height: video.videoHeight });
                 }
@@ -324,11 +485,49 @@ export function CaptureViewer({
                 "max-h-[70vh] max-w-full rounded-[6px] shadow-lg select-none",
                 zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-default",
               )}
-              style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transition: zoom === 1 ? "transform 120ms ease-out" : "none" }}
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                transition: zoom === 1 ? "transform 120ms ease-out" : "none",
+              }}
             />
           )}
         </div>
 
+        {qr ? (
+          <div className="flex items-start gap-3 border-t border-line bg-canvas px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-subtle">
+                QR code · {qr.format.replace("_", " ")}
+              </p>
+              <p className="mt-1 break-all font-mono text-[12.5px] leading-relaxed text-fg">
+                {qr.text}
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => copyQrText(qr.text)}>
+              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {copied ? "Copied" : "Copy"}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setQr(null)}
+              aria-label="Hide QR result"
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
+        ) : qrState === "none" ? (
+          <div className="flex items-center gap-3 border-t border-line px-4 py-2.5 text-[12px] text-subtle">
+            No QR code found in this capture.
+            <button
+              type="button"
+              className="ml-auto text-muted hover:text-fg"
+              onClick={() => setQrState("idle")}
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
         <footer className="flex items-center gap-3 border-t border-line px-4 py-2 text-[11.5px] text-subtle">
           <span className="truncate font-mono">{fileName(item.path)}</span>
           <span aria-hidden>·</span>

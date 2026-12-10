@@ -9,6 +9,7 @@ mod record;
 mod recorder_audio;
 mod settings;
 mod state;
+mod tools;
 mod trim;
 
 use tauri::menu::{Menu, MenuItem};
@@ -201,6 +202,35 @@ fn maybe_start_capture(app: &AppHandle) {
             }
         });
     }
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if std::env::var_os("SCREENX_EXPORT_DEMO").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            tools::dev_export(&handle);
+        });
+    }
+
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if std::env::var_os("SCREENX_OPEN_TOOLS").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.eval("window.location.hash = 'tools'");
+            }
+        });
+    }
+
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if std::env::var_os("SCREENX_QR_DEMO").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            tools::dev_roundtrip(&handle);
+        });
+    }
+
     #[cfg(any(debug_assertions, feature = "dev-hooks"))]
     if let Some(value) = std::env::var_os("SCREENX_RECORD_WINDOW") {
         let handle = app.clone();
@@ -474,6 +504,9 @@ pub fn run() {
             pin::pin_close,
             pin::pin_zoom,
             pin::pin_copy,
+            tools::export_copy,
+            tools::qr_generate,
+            tools::qr_scan,
             trim::trim_open,
             trim::trim_close,
             trim::recording_trim,

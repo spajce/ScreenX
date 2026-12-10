@@ -24,6 +24,8 @@ redact, pin, OCR, or record — without leaving the keyboard.
 
 ![Editor with annotations, redaction effects, and live inspector](docs/screenshots/editor.png)
 
+![Tools with the QR generator and scanner](docs/screenshots/tools.png)
+
 ![Annotating inside the frozen capture overlay before committing](docs/screenshots/overlay-annotate.png)
 
 ![Record bar with MP4/GIF, system audio, and camera bubble](docs/screenshots/record-bar.png)
@@ -48,8 +50,9 @@ redact, pin, OCR, or record — without leaving the keyboard.
   pause/stop/cancel HUD and history integration.
 - **Find again** — searchable local history with an in-app viewer (image zoom/pan, video and GIF
   playback, trim recordings, Copy path, annotate, pin).
-- **Tools (M4)** — color picker, OCR, QR scan/generate, background removal, and image
-  resize/convert/thumbnail are the next milestone; nothing in this build claims them yet.
+- **Tools** — generate QR codes and scan them from the viewer or the latest capture, and export
+  resized or re-encoded copies (PNG, JPEG, WebP). The overlay color picker (`C`) copies the sampled
+  hex. OCR, background removal, and the thumbnailer are still planned (M4).
 
 Local-first by design: no account, no telemetry, and no network access unless you explicitly
 download a model, check for updates, or configure an upload destination.

@@ -9,6 +9,20 @@ Tools are secondary to capture, so they must be **invisible until asked for, can
 incapable of delaying the capture path**. Every tool runs as a background job with progress and a
 cancel token.
 
+## Current state (2026-12-11)
+
+QR and image export copies ship; OCR, background removal, and the model manager do not.
+
+- QR lives in `screenx-vision::qr` (`scan`, `generate`), exposed as `qr_scan`/`qr_generate`.
+  Generated PNGs are written next to captures and staged under `app_cache_dir/tools` because the
+  asset protocol only serves the cache. The viewer scans an image; the Tools page scans the newest
+  image and generates codes. Round-trip tests must keep passing.
+- Export copies live in `screenx-capture::transform` (`fit_to_edge`, `encode` with PNG/JPEG/WebP)
+  behind `export_copy`; outputs are filed in history. JPEG flattens alpha onto white.
+- The overlay's color picker (`C`) is the shipped color tool.
+
+Do not describe OCR, background removal, or the thumbnailer as available until they land.
+
 ## OCR (tesseract primary, ocrs fallback)
 
 Engine trait:

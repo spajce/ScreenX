@@ -15,7 +15,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, AppError } from "../../lib/bridge";
-import { fileName, formatBytes, formatDimensions, formatDuration, relativeTime } from "../../lib/format";
+import {
+  fileName,
+  formatBytes,
+  formatDimensions,
+  formatDuration,
+  relativeTime,
+} from "../../lib/format";
 import { useDebounced } from "../../lib/hooks";
 import type { CaptureKind, CaptureSummary } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
@@ -237,6 +243,7 @@ export function HistoryPage({
   const [error, setError] = useState<AppError | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [viewer, setViewer] = useState<CaptureSummary | null>(null);
+  const [changed, setChanged] = useState(0);
   const debounced = useDebounced(query, 120);
 
   async function load(kindValue: KindFilter, queryValue: string) {
@@ -245,7 +252,11 @@ export function HistoryPage({
       const list = await api.history({ query: queryValue, kind: kindValue });
       setItems(list);
     } catch (cause) {
-      setError(cause instanceof AppError ? cause : new AppError({ code: "UNKNOWN", message: String(cause) }));
+      setError(
+        cause instanceof AppError
+          ? cause
+          : new AppError({ code: "UNKNOWN", message: String(cause) }),
+      );
     }
   }
 
@@ -283,13 +294,17 @@ export function HistoryPage({
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
-          setError(cause instanceof AppError ? cause : new AppError({ code: "UNKNOWN", message: String(cause) }));
+          setError(
+            cause instanceof AppError
+              ? cause
+              : new AppError({ code: "UNKNOWN", message: String(cause) }),
+          );
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [debounced, kind, refreshKey]);
+  }, [debounced, kind, refreshKey, changed]);
 
   const totalBytes = (items ?? []).reduce((sum, item) => sum + item.bytes, 0);
 
@@ -316,7 +331,12 @@ export function HistoryPage({
               className="h-8 w-60 rounded-control border border-line bg-surface pl-8 pr-3 text-[12.5px] text-fg placeholder:text-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
-          <Segmented label="Filter by kind" value={kind} options={KIND_OPTIONS} onChange={setKind} />
+          <Segmented
+            label="Filter by kind"
+            value={kind}
+            options={KIND_OPTIONS}
+            onChange={setKind}
+          />
         </div>
       </header>
 
@@ -349,12 +369,18 @@ export function HistoryPage({
             <div>
               <p className="text-[13px] font-medium">No captures yet</p>
               <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-subtle">
-                Press <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>3</Kbd> to grab a region, or capture a
-                window with <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>4</Kbd>.
+                Press <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>3</Kbd> to grab a region, or
+                capture a window with <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>4</Kbd>.
               </p>
             </div>
             {onOpenFolder ? (
-              <Button variant="secondary" size="sm" onClick={onOpenFolder} disabled title="Arrives in M0.1">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onOpenFolder}
+                disabled
+                title="Arrives in M0.1"
+              >
                 Open captures folder
               </Button>
             ) : null}
@@ -392,6 +418,7 @@ export function HistoryPage({
         <CaptureViewer
           item={viewer}
           onClose={() => setViewer(null)}
+          onChanged={() => setChanged((value) => value + 1)}
           onOpenEditor={(id) => {
             setViewer(null);
             void api.editorOpen(id).catch(() => undefined);

@@ -17,7 +17,7 @@ redact, pin, OCR, or record — without leaving the keyboard.
 > selections rotate from the inspector or a freeform handle, group resize handles scale a
 > multi-selection in place, keyboard focus rings everywhere, and gestures commit as single undo
 > steps. `P` floats the capture as a pin. `⌃⌥⌘4` records a region — or a whole display or single
-> window from the record bar — to MP4 with the hardware H.264
+> window (followed while it moves) from the record bar — to MP4 with the hardware H.264
 > encoder (up to 5 minutes) or an animated GIF (up to 10 seconds, 800 px), both with a
 > pause/stop/cancel HUD, and files the clip in history. Scope, architecture, UX,
 > and milestones live in [PLAN.md](PLAN.md).

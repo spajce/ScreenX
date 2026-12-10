@@ -201,6 +201,60 @@ fn maybe_start_capture(app: &AppHandle) {
             }
         });
     }
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if let Some(value) = std::env::var_os("SCREENX_RECORD_WINDOW") {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let windows = match screenx_capture::list_windows(std::process::id()) {
+                Ok(windows) => windows,
+                Err(error) => {
+                    tracing::warn!(%error, "window hook list failed");
+                    return;
+                }
+            };
+            let wanted = value.to_str().and_then(|id| id.parse::<u32>().ok());
+            let candidate = windows
+                .iter()
+                .find(|window| wanted.is_some_and(|id| id == window.id))
+                .or_else(|| {
+                    windows
+                        .iter()
+                        .find(|window| window.app_name == "Terminal" && window.width >= 200)
+                })
+                .or_else(|| {
+                    windows
+                        .iter()
+                        .find(|window| !window.title.is_empty() && window.width >= 200)
+                });
+            let Some(window) = candidate else {
+                tracing::warn!("window hook found no target window");
+                return;
+            };
+            let window_id = window.id;
+            match tauri::async_runtime::block_on(record::record_window(handle.clone(), window_id)) {
+                Ok(status) => tracing::info!(
+                    window_id,
+                    width = status.width,
+                    height = status.height,
+                    "window recording started"
+                ),
+                Err(error) => {
+                    tracing::warn!(%error, window_id, "window recording failed");
+                    return;
+                }
+            }
+            let secs = std::env::var("SCREENX_RECORD_SECS")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(3);
+            std::thread::sleep(std::time::Duration::from_secs(secs.max(1)));
+            match tauri::async_runtime::block_on(record::recording_stop(handle.clone())) {
+                Ok(result) => tracing::info!(path = %result.path, "window recording stopped"),
+                Err(error) => tracing::warn!(%error, "window recording stop failed"),
+            }
+        });
+    }
     if std::env::var_os("SCREENX_WINDOW_PICKER").is_some() {
         let handle = app.clone();
         std::thread::spawn(move || {

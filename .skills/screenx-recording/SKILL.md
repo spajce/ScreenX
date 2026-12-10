@@ -49,17 +49,20 @@ the recording captures them.
 
 Sources: the overlay's record bar starts a region, the whole display ("Display"), or a single
 window ("Window" opens `WindowPickerPage`, `windows_list` + `record_window`). Window recording
-captures the window's on-screen rectangle as a region — it keeps that area if the window moves and
-does not use pinray's window target (which returned no frames in testing). Follow-the-window SCK
-capture is still open; do not promise it.
+grabs the window's own pixels with `screenx_capture::capture_window` (xcap) at the frame cadence,
+so the clip follows the window and excludes anything covering it; the pinray session still targets
+the display because ScreenCaptureKit only gives system audio alongside a video stream, and its
+video frames are ignored in window mode. Minimized windows and windows on another Space are not
+recordable; a window closing ends the clip. Do not describe window recording as an area capture —
+that was the old behavior.
 
 Trim: the viewer opens a `trim` window (`#trim=<id>`, `src/features/trim/TrimPage.tsx`); saving
 calls `recording_trim`, which reuses FFmpeg with `-ss/-to -c copy` (keyframe-aligned, no re-encode)
 and writes a `-trimmed.mp4` sibling plus a history row. Keep the copy-free rule: never re-encode a
 trim.
 
-Open: follow-the-window SCK capture and signed sidecar packaging. Do not describe those as
-shipped.
+Signed sidecar packaging and notarization are shipped. Do not describe minimized/other-Space
+window capture as supported.
 
 ## pinray specifics
 

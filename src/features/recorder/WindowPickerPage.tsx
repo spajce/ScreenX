@@ -57,7 +57,7 @@ export function WindowPickerPage() {
         <div className="min-w-0">
           <h1 className="text-[13px] font-semibold">Record a window</h1>
           <p className="truncate text-[11px] text-muted">
-            Pick a window; its on-screen area is recorded for the clip.
+            Records this window's own pixels, even where another window covers it.
           </p>
         </div>
         <button

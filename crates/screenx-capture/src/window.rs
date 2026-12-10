@@ -3,6 +3,8 @@ use xcap::Window;
 
 use screenx_core::{Result, ScreenxError};
 
+use crate::grab::RasterImage;
+
 use crate::monitor::native_to_logical;
 
 /// A visible window, in desktop logical units, with its stacking order.
@@ -82,4 +84,24 @@ fn window_scale(x: i32, y: i32, width: u32, height: u32) -> f32 {
     xcap::Monitor::from_point(center_x, center_y)
         .and_then(|monitor| monitor.scale_factor())
         .unwrap_or(1.0)
+}
+
+/// Grabs the current pixels of a single window, at physical resolution.
+///
+/// Fails with [`ScreenxError::NotFound`] when the window is gone, which the
+/// recorder treats as "stop recording, the window closed".
+pub fn capture_window(window_id: u32) -> Result<RasterImage> {
+    let windows = xcap::Window::all()
+        .map_err(|error| ScreenxError::Capture(format!("window list failed: {error}")))?;
+
+    let window = windows
+        .into_iter()
+        .find(|window| window.id().is_ok_and(|id| id == window_id))
+        .ok_or(ScreenxError::NotFound)?;
+
+    let image = window
+        .capture_image()
+        .map_err(|error| ScreenxError::Capture(format!("window capture failed: {error}")))?;
+
+    RasterImage::new(image.width(), image.height(), image.into_raw())
 }

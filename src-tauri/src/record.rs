@@ -19,7 +19,7 @@ use pinray::{
 use screenx_capture::MonitorInfo;
 use screenx_core::{Result, ScreenxError};
 use screenx_record::{
-    GIF_MAX_DURATION_SECS, GIF_MAX_EDGE, GifWriter, RecordingFormat, crop_and_scale,
+    GIF_MAX_DURATION_SECS, GIF_MAX_EDGE, GifWriter, RecordingFormat, crop_and_scale, fit_rgba,
 };
 use screenx_store::{CaptureKind, CaptureMode, NewCapture};
 use serde::Serialize;
@@ -298,10 +298,10 @@ pub fn start(
     let worker_ffmpeg = ffmpeg;
     let worker_audio = audio;
     let worker_camera = camera;
-    let target = match window {
-        Some(id) => VideoCaptureTarget::Window(SourceId::new(id.to_string())),
-        None => display_target(&monitor),
-    };
+    // Window recordings are grabbed through xcap per frame, but the pinray
+    // session still targets the display because ScreenCaptureKit only provides
+    // system audio alongside a display stream.
+    let target = display_target(&monitor);
     // Window frames already arrive cropped to the window; a crop rectangle is
     // in display coordinates, so it must not be applied to that target.
     let crop = window.is_none().then_some(CaptureRect {
@@ -328,6 +328,7 @@ pub fn start(
                 worker_cancel.clone(),
                 worker_paused.clone(),
                 worker_frames.clone(),
+                window,
             );
             let outcome = match outcome {
                 Ok(Some(saved)) => {
@@ -491,6 +492,7 @@ fn record_loop(
     cancel: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
     frames: Arc<AtomicU64>,
+    window: Option<u32>,
 ) -> Result<Option<(PathBuf, u64, u64)>> {
     let mut builder = CaptureSession::builder()
         .video_target(display)
@@ -538,6 +540,8 @@ fn record_loop(
     let cap_secs = format_cap_secs(format);
     let mut written: u64 = 0;
     let mut last_write: Option<Instant> = None;
+    let mut last_window_grab: Option<Instant> = None;
+    let mut window_misses = 0_u8;
     let mut was_paused = false;
     let started = Instant::now();
     let mut paused_total = Duration::ZERO;
@@ -592,7 +596,9 @@ fn record_loop(
                 }
                 Ok(CaptureEvent::Video(frame)) => {
                     first_video_ns.get_or_insert(frame.stream_time_ns);
-                    if !paused.load(Ordering::Relaxed) {
+                    if window.is_some() {
+                        // The window grab loop below owns the pixels.
+                    } else if !paused.load(Ordering::Relaxed) {
                         // A window target arrives pre-cropped to the window, so
                         // the crop rectangle only applies to display captures.
                         let area = crop.unwrap_or(CaptureRect {
@@ -628,6 +634,46 @@ fn record_loop(
                 was_paused = false;
                 last_write = None;
             }
+            // Window mode: pull the window's own pixels at the recording rate.
+            // This follows the window's content even when it is partly covered,
+            // which is the point of a window capture over a region capture.
+            if let Some(window_id) = window
+                && !paused.load(Ordering::Relaxed)
+                && last_window_grab.is_none_or(|at| at.elapsed() >= frame_duration)
+            {
+                last_window_grab = Some(Instant::now());
+                match screenx_capture::capture_window(window_id) {
+                    Ok(image) => {
+                        window_misses = 0;
+                        let (raw_width, raw_height, raw_rgba) =
+                            (image.width, image.height, image.rgba);
+                        match fit_rgba(raw_width, raw_height, raw_rgba, max_edge) {
+                            Ok(mut scaled) => {
+                                if let Some(feed) = &camera_feed
+                                    && let Some(bubble) = feed.latest()
+                                {
+                                    crate::camera::composite_bubble(&mut scaled, &bubble);
+                                }
+                                last_rgba = Some((scaled.rgba, scaled.width, scaled.height));
+                            }
+                            Err(error) => tracing::warn!(%error, "could not scale window frame"),
+                        }
+                    }
+                    Err(ScreenxError::NotFound) => {
+                        tracing::info!(window_id, "recorded window closed");
+                        break 'stream;
+                    }
+                    Err(error) => {
+                        window_misses += 1;
+                        tracing::warn!(window_id, %error, window_misses, "window grab failed");
+                        if window_misses >= 5 {
+                            tracing::warn!("giving up on the recorded window");
+                            break 'stream;
+                        }
+                    }
+                }
+            }
+
             if active_time.as_secs() != last_tick_sec {
                 last_tick_sec = active_time.as_secs();
                 tracing::debug!(
@@ -915,7 +961,7 @@ pub async fn record_window(
             true,
             false,
             CaptureMode::Window,
-            None,
+            Some(window.id),
         )
         .map_err(AppError::from)
     })

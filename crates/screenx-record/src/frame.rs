@@ -104,6 +104,43 @@ pub fn crop_and_scale(frame: &VideoFrame, crop: Rect, max_edge: u32) -> Result<S
     })
 }
 
+/// Scales a tightly packed RGBA image down to `max_edge` on its longest side.
+///
+/// Window grabs arrive as RGBA at physical resolution, so they skip the BGRA
+/// conversion that [`crop_and_scale`] performs.
+pub fn fit_rgba(width: u32, height: u32, rgba: Vec<u8>, max_edge: u32) -> Result<ScaledFrame> {
+    if width < 2 || height < 2 {
+        return Err(ScreenxError::InvalidInput(
+            "a window frame must be at least 2x2 pixels".into(),
+        ));
+    }
+    let longest = width.max(height);
+    if longest <= max_edge {
+        return Ok(ScaledFrame {
+            width,
+            height,
+            rgba,
+        });
+    }
+
+    let ratio = f64::from(max_edge) / f64::from(longest);
+    let target_width = ((f64::from(width) * ratio).round() as u32).max(2) & !1;
+    let target_height = ((f64::from(height) * ratio).round() as u32).max(2) & !1;
+    let source = image::RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| ScreenxError::InvalidInput("window frame buffer is too short".into()))?;
+    let resized = image::imageops::resize(
+        &source,
+        target_width,
+        target_height,
+        image::imageops::FilterType::Triangle,
+    );
+    Ok(ScaledFrame {
+        width: target_width,
+        height: target_height,
+        rgba: resized.into_raw(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use pinray::{FrameData, VideoFrame};
@@ -161,6 +198,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!((scaled.width, scaled.height), (8, 4));
+    }
+
+    #[test]
+    fn fits_window_frames_to_even_dimensions() {
+        let source = vec![255_u8; 1001 * 501 * 4];
+        let scaled = fit_rgba(1001, 501, source, 800).expect("scale");
+        assert_eq!((scaled.width, scaled.height), (800, 400));
+        assert_eq!(scaled.rgba.len(), 800 * 400 * 4);
+
+        let small = fit_rgba(2, 2, vec![0_u8; 16], 800).expect("no-op");
+        assert_eq!((small.width, small.height), (2, 2));
     }
 
     #[test]

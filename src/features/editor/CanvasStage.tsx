@@ -1,8 +1,8 @@
 import Konva from "konva";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text, Transformer } from "react-konva";
+import { Circle, Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text, Transformer } from "react-konva";
 import type { Rect as RectShape } from "../../lib/types";
-import { buildNode, buildPenNode, normalizeRect, selectionBounds } from "./doc";
+import { buildNode, buildPenNode, normalizeRect, rotateNodes, scaleNodes, selectionBounds } from "./doc";
 import { arrowHead, composeBasePreview } from "./render";
 import type { EditorDocument, EditorEffect, EditorNode, EditorStyle, EditorTool } from "./types";
 
@@ -167,7 +167,7 @@ export function CanvasStage({
     const groups = selectedIds
       .map((id) => nodeRefs.current.get(id))
       .filter((group): group is Konva.Group => Boolean(group));
-    transformer.nodes(groups);
+    transformer.nodes(selectedIds.length === 1 ? groups : []);
     transformer.getLayer()?.batchDraw();
   }, [selectedIds, doc.nodes, tool]);
 
@@ -178,6 +178,171 @@ export function CanvasStage({
     }),
     [pan, zoom, doc.width, doc.height],
   );
+
+  const multiBounds = useMemo(() => {
+    if (selectedIds.length < 2) return null;
+    return selectionBounds(doc.nodes.filter((node) => selectedIds.includes(node.id)));
+  }, [doc.nodes, selectedIds]);
+
+  interface RotationSession {
+    base: EditorDocument;
+    ids: string[];
+    center: { x: number; y: number };
+    boxes: Map<string, RectShape>;
+    rotations: Map<string, number>;
+    startAngle: number;
+    delta: number;
+    started: boolean;
+  }
+  const rotationRef = useRef<RotationSession | null>(null);
+  const rotateLabelRef = useRef<HTMLDivElement>(null);
+
+  const setRotateLabel = (text: string, visible: boolean) => {
+    const label = rotateLabelRef.current;
+    if (!label) return;
+    label.textContent = text;
+    label.style.opacity = visible ? "1" : "0";
+  };
+
+  const beginRotation = () => {
+    if (!multiBounds) return;
+    const point = pointer();
+    if (!point) return;
+    const center = { x: multiBounds.x + multiBounds.width / 2, y: multiBounds.y + multiBounds.height / 2 };
+    const boxes = new Map<string, RectShape>();
+    const rotations = new Map<string, number>();
+    for (const node of doc.nodes) {
+      if (!selectedIds.includes(node.id)) continue;
+      boxes.set(node.id, { ...node.box });
+      rotations.set(node.id, node.rotation);
+    }
+    rotationRef.current = {
+      base: doc,
+      ids: [...selectedIds],
+      center,
+      boxes,
+      rotations,
+      startAngle: Math.atan2(point.y - center.y, point.x - center.x),
+      delta: 0,
+      started: false,
+    };
+  };
+
+  const moveRotation = (snap: boolean) => {
+    const session = rotationRef.current;
+    if (!session) return;
+    const point = pointer();
+    if (!point) return;
+    const angle = Math.atan2(point.y - session.center.y, point.x - session.center.x);
+    let delta = ((angle - session.startAngle) * 180) / Math.PI;
+    if (snap) delta = Math.round(delta / 15) * 15;
+    session.delta = delta;
+    if (!session.started) {
+      session.started = true;
+      onGestureStart();
+    }
+    const radians = (delta * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    for (const id of session.ids) {
+      const box = session.boxes.get(id);
+      const group = nodeRefs.current.get(id);
+      if (!box || !group) continue;
+      const dx = box.x - session.center.x;
+      const dy = box.y - session.center.y;
+      group.position({
+        x: session.center.x + dx * cos - dy * sin,
+        y: session.center.y + dx * sin + dy * cos,
+      });
+      group.rotation((session.rotations.get(id) ?? 0) + delta);
+    }
+    setRotateLabel(`${Math.round(((delta % 360) + 360) % 360)}°`, true);
+  };
+
+  const endRotation = () => {
+    const session = rotationRef.current;
+    rotationRef.current = null;
+    setRotateLabel("", false);
+    if (!session || !session.started) return;
+    onCommit(rotateNodes(session.base, session.ids, session.delta));
+  };
+
+  type Corner = "nw" | "ne" | "sw" | "se";
+  interface ScaleSession {
+    base: EditorDocument;
+    ids: string[];
+    anchor: { x: number; y: number };
+    start: { x: number; y: number };
+    boxes: Map<string, RectShape>;
+    sx: number;
+    sy: number;
+    started: boolean;
+  }
+  const scaleRef = useRef<ScaleSession | null>(null);
+
+  const beginScale = (corner: Corner) => {
+    if (!multiBounds) return;
+    const point = pointer();
+    if (!point) return;
+    const { x, y, width, height } = multiBounds;
+    const anchor =
+      corner === "nw"
+        ? { x: x + width, y: y + height }
+        : corner === "ne"
+          ? { x, y: y + height }
+          : corner === "sw"
+            ? { x: x + width, y }
+            : { x, y };
+    const boxes = new Map<string, RectShape>();
+    for (const node of doc.nodes) {
+      if (selectedIds.includes(node.id)) boxes.set(node.id, { ...node.box });
+    }
+    scaleRef.current = { base: doc, ids: [...selectedIds], anchor, start: point, boxes, sx: 1, sy: 1, started: false };
+  };
+
+  const moveScale = (shift: boolean) => {
+    const session = scaleRef.current;
+    if (!session) return;
+    const point = pointer();
+    if (!point) return;
+    const baseX = session.start.x - session.anchor.x;
+    const baseY = session.start.y - session.anchor.y;
+    let sx = Math.abs(baseX) < 1e-6 ? 1 : (point.x - session.anchor.x) / baseX;
+    let sy = Math.abs(baseY) < 1e-6 ? 1 : (point.y - session.anchor.y) / baseY;
+    if (shift) {
+      const uniform = Math.max(Math.abs(sx), Math.abs(sy));
+      sx = Math.sign(sx || 1) * uniform;
+      sy = Math.sign(sy || 1) * uniform;
+    }
+    sx = Math.max(0.05, sx);
+    sy = Math.max(0.05, sy);
+    session.sx = sx;
+    session.sy = sy;
+    if (!session.started) {
+      session.started = true;
+      onGestureStart();
+    }
+    for (const id of session.ids) {
+      const box = session.boxes.get(id);
+      const group = nodeRefs.current.get(id);
+      if (!box || !group) continue;
+      group.position({
+        x: session.anchor.x + (box.x - session.anchor.x) * sx,
+        y: session.anchor.y + (box.y - session.anchor.y) * sy,
+      });
+      group.scale({ x: sx, y: sy });
+    }
+  };
+
+  const endScale = () => {
+    const session = scaleRef.current;
+    scaleRef.current = null;
+    if (!session || !session.started) return;
+    for (const id of session.ids) {
+      nodeRefs.current.get(id)?.scale({ x: 1, y: 1 });
+    }
+    onCommit(scaleNodes(session.base, session.ids, session.sx, session.sy, session.anchor));
+  };
 
   const pointer = () => {
     const stage = stageRef.current;
@@ -511,7 +676,7 @@ export function CanvasStage({
               <NodeView
                 key={node.id}
                 node={node}
-                selected={selectedSet.has(node.id)}
+                selected={selectedSet.has(node.id) && selectedIds.length === 1}
                 interactive={tool === "select"}
                 register={registerNode(node.id)}
                 onSelect={(additive) => onSelect(node.id, additive)}
@@ -569,6 +734,83 @@ export function CanvasStage({
 
             {draw && dragRect ? <DrawPreview tool={tool} box={dragRect} style={style} /> : null}
 
+            {multiBounds && tool === "select" ? (
+              <>
+                <Rect
+                  x={multiBounds.x}
+                  y={multiBounds.y}
+                  width={multiBounds.width}
+                  height={multiBounds.height}
+                  stroke="#4c8dff"
+                  strokeWidth={1 / zoom}
+                  dash={[6 / zoom, 4 / zoom]}
+                  listening={false}
+                />
+                <Line
+                  points={[
+                    multiBounds.x + multiBounds.width / 2,
+                    multiBounds.y,
+                    multiBounds.x + multiBounds.width / 2,
+                    multiBounds.y - 24 / zoom,
+                  ]}
+                  stroke="#4c8dff"
+                  strokeWidth={1 / zoom}
+                  listening={false}
+                />
+                <Circle
+                  x={multiBounds.x + multiBounds.width / 2}
+                  y={multiBounds.y - 26 / zoom}
+                  radius={6 / zoom}
+                  fill="#0b0b0e"
+                  stroke="#4c8dff"
+                  strokeWidth={1.5 / zoom}
+                  hitStrokeWidth={14 / zoom}
+                  draggable
+                  onDragStart={beginRotation}
+                  onDragMove={(event) => moveRotation(event.evt.shiftKey)}
+                  onDragEnd={endRotation}
+                  onMouseEnter={(event) => {
+                    const stage = event.target.getStage();
+                    if (stage) stage.container().style.cursor = "grab";
+                  }}
+                  onMouseLeave={(event) => {
+                    const stage = event.target.getStage();
+                    if (stage) stage.container().style.cursor = "default";
+                  }}
+                />
+                {([
+                  ["nw", multiBounds.x, multiBounds.y],
+                  ["ne", multiBounds.x + multiBounds.width, multiBounds.y],
+                  ["sw", multiBounds.x, multiBounds.y + multiBounds.height],
+                  ["se", multiBounds.x + multiBounds.width, multiBounds.y + multiBounds.height],
+                ] as const).map(([corner, hx, hy]) => (
+                  <Rect
+                    key={corner}
+                    x={hx - 4.5 / zoom}
+                    y={hy - 4.5 / zoom}
+                    width={9 / zoom}
+                    height={9 / zoom}
+                    fill="#0b0b0e"
+                    stroke="#4c8dff"
+                    strokeWidth={1.5 / zoom}
+                    hitStrokeWidth={10 / zoom}
+                    draggable
+                    onDragStart={() => beginScale(corner)}
+                    onDragMove={(event) => moveScale(event.evt.shiftKey)}
+                    onDragEnd={endScale}
+                    onMouseEnter={(event) => {
+                      const stage = event.target.getStage();
+                      if (stage) stage.container().style.cursor = corner === "nw" || corner === "se" ? "nwse-resize" : "nesw-resize";
+                    }}
+                    onMouseLeave={(event) => {
+                      const stage = event.target.getStage();
+                      if (stage) stage.container().style.cursor = "default";
+                    }}
+                  />
+                ))}
+              </>
+            ) : null}
+
             <Transformer
               ref={transformerRef}
               rotateEnabled={selectedIds.length === 1}
@@ -616,6 +858,13 @@ export function CanvasStage({
           </Group>
         </Layer>
       </Stage>
+      <div
+        ref={rotateLabelRef}
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md border border-line bg-surface/95 px-2 py-1 font-mono text-[11px] text-fg opacity-0 transition-opacity"
+      >
+        0°
+      </div>
     </div>
   );
 }

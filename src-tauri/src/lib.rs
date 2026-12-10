@@ -160,7 +160,8 @@ pub fn run() {
                     let state = app.state::<AppState>();
                     if let Ok(rows) = state.history.list("", 20)
                         && let Some(row) = rows.iter().find(|row| {
-                            std::path::Path::new(&row.file_path).is_file()
+                            row.kind == screenx_store::CaptureKind::Image
+                                && std::path::Path::new(&row.file_path).is_file()
                                 && !row.file_path.contains("-annotated")
                         })
                     {

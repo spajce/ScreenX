@@ -81,6 +81,9 @@ pub(crate) fn open_window(app: &AppHandle, capture_id: &str) -> Result<(), AppEr
         if let Ok(format) = std::env::var("SCREENX_EDITOR_FORMAT") {
             route.push_str(&format!("&format={format}"));
         }
+        if let Ok(selection) = std::env::var("SCREENX_EDITOR_SELECT") {
+            route.push_str(&format!("&select={selection}"));
+        }
         if let Ok(action) = std::env::var("SCREENX_EDITOR_EXPORT") {
             route.push_str(if action == "save" {
                 "&export=save"
@@ -120,6 +123,11 @@ pub fn editor_close(app: AppHandle) -> Result<(), AppError> {
 pub async fn editor_load(app: AppHandle, capture_id: String) -> Result<EditorLoad, AppError> {
     let state = app.state::<AppState>();
     let summary = state.history.get(&capture_id).map_err(AppError::from)?;
+    if summary.kind != screenx_store::CaptureKind::Image {
+        return Err(AppError::from(ScreenxError::InvalidInput(
+            "This capture is a recording, not an image.".into(),
+        )));
+    }
 
     let cache_dir = app
         .path()

@@ -14,8 +14,9 @@ redact, pin, OCR, or record — without leaving the keyboard.
 > pasted images, drafts, undo/redo, and copy/save export through a deterministic Rust effect pass
 > (PNG, JPEG, WebP). The editor also opens from history. Multi-select works
 > with shift-click or a marquee, drags snap to alignment guides, images keep their aspect on resize,
-> selections rotate from the inspector, keyboard focus rings everywhere, and gestures commit as
-> single undo steps. `P` floats the capture as a pin. `⌃⌥⌘4` records a region as an animated GIF
+> selections rotate from the inspector or a freeform handle, group resize handles scale a
+> multi-selection in place, keyboard focus rings everywhere, and gestures commit as single undo
+> steps. `P` floats the capture as a pin. `⌃⌥⌘4` records a region as an animated GIF
 > (up to 10 seconds, 800 px, pause/stop/cancel) and files it in history. Scope, architecture, UX,
 > and milestones live in [PLAN.md](PLAN.md).
 

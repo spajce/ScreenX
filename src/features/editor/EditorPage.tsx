@@ -85,6 +85,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
   const [tool, setTool] = useState<EditorTool>("select");
   const [style, setStyle] = useState<EditorStyle>(defaultStyle());
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const preselected = useRef(false);
   const [pendingCrop, setPendingCrop] = useState<Rect | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -226,6 +227,14 @@ export function EditorPage({ captureId }: { captureId: string }) {
     [doc, selectedIds],
   );
   const single = selected.length === 1 ? selected[0] : null;
+
+  useEffect(() => {
+    if (!doc || preselected.current) return;
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    if (params.get("select") !== "all" || doc.nodes.length === 0) return;
+    preselected.current = true;
+    setSelectedIds(doc.nodes.map((node) => node.id));
+  }, [doc]);
 
   const runExport = useCallback(
     async (action: ExportAction) => {
@@ -916,8 +925,9 @@ function MultiInspector({
         ))}
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-muted">
-        Drag to move the selection together. Arrow keys nudge by 1 px, Shift by 10 px. Alignment guides snap
-        to other annotations and the canvas.
+        Drag to move the selection together, or drag the round handle above it to rotate freely (hold Shift
+        to snap to 15°). Arrow keys nudge by 1 px, Shift by 10 px. Alignment guides snap to other
+        annotations and the canvas.
       </p>
     </div>
   );

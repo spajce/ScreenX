@@ -3,6 +3,7 @@ mod commands;
 mod editor;
 mod error;
 mod pin;
+mod record;
 mod settings;
 mod state;
 
@@ -35,9 +36,10 @@ fn show_main(app: &AppHandle) {
 
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let capture = MenuItem::with_id(app, "capture", "Capture region…", true, None::<&str>)?;
+    let record = MenuItem::with_id(app, "record", "Record region…", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open ScreenX", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit ScreenX", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&capture, &open, &quit])?;
+    let menu = Menu::with_items(app, &[&capture, &record, &open, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("screenx")
         .menu(&menu)
@@ -50,6 +52,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     builder
         .on_menu_event(|app, event| match event.id().as_ref() {
             "capture" => capture::begin(app.clone(), OverlayMode::Region),
+            "record" => capture::begin(app.clone(), OverlayMode::Record),
             "open" => show_main(app),
             "quit" => app.exit(0),
             _ => {}
@@ -63,24 +66,33 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 /// reported to the UI instead of crashing or silently doing nothing.
 fn setup_hotkeys(app: &AppHandle) -> tauri::Result<()> {
     let settings = app.state::<AppState>().settings.get();
-    let accelerator = settings.capture_hotkey.clone();
     let handle = app.clone();
+    let bindings = [
+        (settings.capture_hotkey.clone(), OverlayMode::Region),
+        (settings.record_hotkey.clone(), OverlayMode::Record),
+    ];
 
-    let registered =
-        app.global_shortcut()
-            .on_shortcut(accelerator.as_str(), move |_app, _shortcut, event| {
+    for (accelerator, mode) in bindings {
+        let handle = handle.clone();
+        let registered = app.global_shortcut().on_shortcut(
+            accelerator.as_str(),
+            move |_app, _shortcut, event| {
                 if event.state == ShortcutState::Pressed {
-                    capture::begin(handle.clone(), OverlayMode::Region);
+                    capture::begin(handle.clone(), mode);
                 }
-            });
+            },
+        );
 
-    match registered {
-        Ok(()) => tracing::info!(hotkey = %accelerator, "capture hotkey registered"),
-        Err(error) => {
-            tracing::warn!(%error, hotkey = %accelerator, "capture hotkey registration failed");
-            app.state::<AppState>().capture.set_hotkey_error(format!(
-                "{accelerator} is already used by another app. Pick a different shortcut in Settings."
-            ));
+        match registered {
+            Ok(()) => {
+                tracing::info!(hotkey = %accelerator, mode = mode.as_str(), "hotkey registered")
+            }
+            Err(error) => {
+                tracing::warn!(%error, hotkey = %accelerator, "hotkey registration failed");
+                app.state::<AppState>().capture.set_hotkey_error(format!(
+                    "{accelerator} is already used by another app. Pick a different shortcut in Settings."
+                ));
+            }
         }
     }
     Ok(())
@@ -90,6 +102,13 @@ fn setup_hotkeys(app: &AppHandle) -> tauri::Result<()> {
 /// can be exercised without a human pressing the shortcut.
 #[cfg(any(debug_assertions, feature = "dev-hooks"))]
 fn maybe_start_capture(app: &AppHandle) {
+    if std::env::var_os("SCREENX_RECORD_ON_START").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            capture::begin(handle, OverlayMode::Record);
+        });
+    }
     if std::env::var_os("SCREENX_CAPTURE_ON_START").is_none() {
         return;
     }
@@ -203,6 +222,10 @@ pub fn run() {
             commands::settings_get,
             commands::settings_set,
             capture::begin_capture,
+            record::recording_status,
+            record::recording_pause,
+            record::recording_stop,
+            record::recording_cancel,
             capture::overlay_frame,
             capture::overlay_windows,
             capture::overlay_commit,

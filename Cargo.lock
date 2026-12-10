@@ -598,6 +598,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "color_quant"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+
+[[package]]
 name = "combine"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1497,6 +1503,16 @@ dependencies = [
  "libc",
  "r-efi 7.2.0",
  "rand_core",
+]
+
+[[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "color_quant",
+ "weezl",
 ]
 
 [[package]]
@@ -2782,6 +2798,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-av-foundation"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "478ae33fcac9df0a18db8302387c666b8ef08a3e2d62b510ca4fc278a384b6c0"
+dependencies = [
+ "objc2",
+ "objc2-foundation",
+]
+
+[[package]]
 name = "objc2-cloud-kit"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2831,7 +2857,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536"
 dependencies = [
  "bitflags",
+ "block2",
  "dispatch2",
+ "libc",
  "objc2",
 ]
 
@@ -2876,6 +2904,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05ec576860167a15dd9fce7fbee7512beb4e31f532159d3482d1f9c6caedf31d"
 dependencies = [
  "bitflags",
+ "block2",
  "dispatch2",
  "objc2",
  "objc2-core-audio",
@@ -2903,10 +2932,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d425caf1df73233f29fd8a5c3e5edbc30d2d4307870f802d18f00d83dc5141a6"
 dependencies = [
  "bitflags",
+ "block2",
  "objc2",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-io-surface",
+ "objc2-metal",
 ]
 
 [[package]]
@@ -2949,6 +2980,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-metal"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0125f776a10d00af4152d74616409f0d4a2053a6f57fa5b7d6aa2854ac04794"
+dependencies = [
+ "bitflags",
+ "objc2",
+ "objc2-foundation",
+]
+
+[[package]]
 name = "objc2-quartz-core"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2966,14 +3008,17 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "74b7c5390f477482f001bc354d6571a70db7e4f8d5288e860c45521fbce11394"
 dependencies = [
+ "bitflags",
  "block2",
  "dispatch2",
  "libc",
  "objc2",
+ "objc2-av-foundation",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-core-media",
  "objc2-foundation",
+ "objc2-uniform-type-identifiers",
 ]
 
 [[package]]
@@ -3201,6 +3246,74 @@ name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+
+[[package]]
+name = "pinray"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f3e66b39b298f9317616fbe1dc3b77c0183fdbfffb8d28c9ca7b0005381b199"
+dependencies = [
+ "pinray-core",
+ "pinray-platform-linux",
+ "pinray-platform-macos",
+ "pinray-platform-windows",
+]
+
+[[package]]
+name = "pinray-core"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7a2c859e92e60e8eb316a5063971edf625e12530b1c0f5e5e8c7ebf0f842c3d"
+dependencies = [
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "pinray-platform-linux"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f63015944cef71db4f799c7e49890f8a8032132b30255a502108c5f8c6ad6864"
+dependencies = [
+ "pinray-core",
+ "pipewire",
+ "serde",
+ "tracing",
+ "wayland-client",
+ "wayland-protocols",
+ "x11rb",
+ "zbus 5.19.0",
+]
+
+[[package]]
+name = "pinray-platform-macos"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "16acd4085f3a62b3b4fa41f39f0fee980c2b9be3085f89ef763f8c53a7ae3e00"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-media",
+ "objc2-core-video",
+ "objc2-foundation",
+ "objc2-screen-capture-kit",
+ "pinray-core",
+ "tracing",
+]
+
+[[package]]
+name = "pinray-platform-windows"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "994b979b4ab7104d80b526942281b15ea5875defe8f7ff54a4a5538e11850659"
+dependencies = [
+ "pinray-core",
+ "tracing",
+ "windows",
+]
 
 [[package]]
 name = "piper"
@@ -3697,9 +3810,11 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "image",
+ "pinray",
  "screenx-annotate",
  "screenx-capture",
  "screenx-core",
+ "screenx-record",
  "screenx-store",
  "serde",
  "serde_json",
@@ -3748,6 +3863,9 @@ dependencies = [
 name = "screenx-record"
 version = "0.1.0"
 dependencies = [
+ "gif",
+ "image",
+ "pinray",
  "screenx-core",
  "serde",
 ]

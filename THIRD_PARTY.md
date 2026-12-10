@@ -33,16 +33,18 @@ Shipped in the current build (versions are pinned by `Cargo.lock`):
 | tauri-plugin-single-instance | 2.5.5 | Apache-2.0 OR MIT | attribution only |
 | xcap | 0.9.11 | Apache-2.0 | attribution only |
 | image | 0.25.10 | MIT OR Apache-2.0 | attribution only |
+| pinray | 0.2.9 | MIT | attribution only |
+| gif | 0.14.2 | MIT OR Apache-2.0 | attribution only |
 | rusqlite (bundled SQLite 3.x) | 0.43.0 | MIT | SQLite public-domain notice in About |
 | serde / serde_json | 1.x | Apache-2.0 OR MIT | attribution only |
 | chrono | 0.4.45 | Apache-2.0 OR MIT | attribution only |
 | thiserror / tracing / tracing-subscriber | 2.x / 0.1.x / 0.3.x | Apache-2.0 OR MIT | attribution only |
 | @playwright/test (dev) | 1.65.2 | Apache-2.0 | not shipped |
 
-Planned (not yet linked; add the row when the dependency lands): pinray 0.2.9 (MIT),
+Planned (not yet linked; add the row when the dependency lands):
 ez-ffmpeg 0.20.0 (Apache-2.0), imageproc 0.27.0, fast_image_resize 6.2.0, photon-rs 0.3.3
 (Apache-2.0), outline-core 0.3.0 (MIT), tesseract 0.15.2 (MIT), ocrs 0.14.0 (Apache-2.0),
-rxing 0.9.4 (Apache-2.0), gif 0.14.2, arboard 3.7.0, enigo 0.6.1.
+rxing 0.9.4 (Apache-2.0), arboard 3.7.0, enigo 0.6.1.
 
 ## 2. Runtime (JavaScript)
 

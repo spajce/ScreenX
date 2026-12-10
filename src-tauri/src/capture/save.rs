@@ -28,7 +28,7 @@ pub fn save_png(app: &AppHandle, settings: &Settings, image: &RasterImage) -> Re
     Ok(SavedFile { path, bytes })
 }
 
-fn destination(app: &AppHandle, settings: &Settings) -> Result<PathBuf> {
+pub(crate) fn destination(app: &AppHandle, settings: &Settings) -> Result<PathBuf> {
     let configured = settings.save_directory.trim();
     if !configured.is_empty() {
         return Ok(PathBuf::from(configured));
@@ -69,7 +69,7 @@ fn unique_path(directory: &Path) -> PathBuf {
     unique_path_with(directory, "png")
 }
 
-fn unique_path_with(directory: &Path, extension: &str) -> PathBuf {
+pub(crate) fn unique_path_with(directory: &Path, extension: &str) -> PathBuf {
     let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S");
     let base = format!("ScreenX {stamp}");
     let mut path = directory.join(format!("{base}.{extension}"));

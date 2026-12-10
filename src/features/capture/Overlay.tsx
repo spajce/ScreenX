@@ -1,5 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Pencil } from "lucide-react";
+import { Circle, Pencil } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../../lib/bridge";
@@ -54,6 +54,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
   const [frame, setFrame] = useState<FramePayload | null>(null);
   const [windows, setWindows] = useState<WindowPayload[]>([]);
   const [mode, setMode] = useState<OverlayMode>(initialMode);
+  const recordMode = mode === "record";
   const [selection, setSelection] = useState<Rect | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [hover, setHover] = useState<Rect | null>(null);
@@ -181,6 +182,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
         copyColor();
         return;
       }
+      if (recordMode) return;
       if (event.key.toLowerCase() === "a") {
         event.preventDefault();
         if (selection) setAnnotating((current) => !current);
@@ -234,7 +236,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [annotating, bounds, cancel, commit, copyColor, frame, selection]);
+  }, [annotating, bounds, cancel, commit, copyColor, frame, recordMode, selection]);
 
   const point = (event: { clientX: number; clientY: number }): Point => ({
     x: Math.max(0, Math.min(bounds.width, event.clientX)),
@@ -447,28 +449,36 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
           onPointerDown={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
         >
-          {MODES.map((entry) => (
-            <button
-              key={entry.mode}
-              type="button"
-              onClick={() => selectMode(entry.mode)}
-              aria-pressed={mode === entry.mode}
-              aria-keyshortcuts={entry.key}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                mode === entry.mode
-                  ? "bg-accent text-accent-ink"
-                  : "text-muted hover:bg-raised hover:text-fg"
-              }`}
-            >
-              {entry.label}
-              <span className="ml-1.5 opacity-60">{entry.key}</span>
-            </button>
-          ))}
+          {recordMode ? (
+            <span className="flex items-center gap-1.5 rounded-full bg-danger/15 px-2.5 py-1 text-[11px] font-semibold text-danger">
+              <Circle size={8} fill="currentColor" strokeWidth={0} aria-hidden />
+              Record
+            </span>
+          ) : (
+            MODES.map((entry) => (
+              <button
+                key={entry.mode}
+                type="button"
+                onClick={() => selectMode(entry.mode)}
+                aria-pressed={mode === entry.mode}
+                aria-keyshortcuts={entry.key}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  mode === entry.mode
+                    ? "bg-accent text-accent-ink"
+                    : "text-muted hover:bg-raised hover:text-fg"
+                }`}
+              >
+                {entry.label}
+                <span className="ml-1.5 opacity-60">{entry.key}</span>
+              </button>
+            ))
+          )}
           <span className="mx-1 h-4 w-px bg-line" />
           <button
             type="button"
             onClick={() => setAnnotating((current) => !current)}
-            disabled={busy || !selection}
+            disabled={busy || !selection || recordMode}
+            hidden={recordMode}
             aria-pressed={annotating}
             aria-keyshortcuts="A"
             title="Annotate the selection before capturing (A)"
@@ -491,27 +501,33 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
             aria-keyshortcuts="Enter"
             className="rounded-full bg-fg/10 px-2.5 py-1 text-[11px] font-medium text-fg transition-colors hover:bg-fg/15 disabled:opacity-40"
           >
-            {busy ? "Copying…" : "Capture ↵"}
+            {busy ? (recordMode ? "Starting…" : "Copying…") : recordMode ? "Record ↵" : "Capture ↵"}
           </button>
         </div>
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2">
         <span role="status" aria-live="polite" className="rounded-full border border-line/70 bg-surface/90 px-3 py-1 text-[11px] text-muted shadow-lg backdrop-blur">
-          {annotating
-            ? "Draw inside the selection · Enter captures · Esc hides (keeps) annotations"
-            : selection
-            ? "Enter capture · A annotate · C copy color · Esc cancel"
-            : mode === "window"
-              ? "Click a window · Esc cancel"
-              : "Drag to select · 1 region · 2 window · 3 monitor · Esc cancel"}
+          {recordMode
+            ? selection
+              ? "Enter starts recording · Esc cancels"
+              : "Drag the area to record · Esc cancels"
+            : annotating
+              ? "Draw inside the selection · Enter captures · Esc hides (keeps) annotations"
+              : selection
+                ? "Enter capture · A annotate · C copy color · Esc cancel"
+                : mode === "window"
+                  ? "Click a window · Esc cancel"
+                  : "Drag to select · 1 region · 2 window · 3 monitor · Esc cancel"}
         </span>
         <span className="text-[10.5px] text-muted/60">
-          {mode === "region"
-            ? "Snaps to window edges and centers"
-            : mode === "window"
-              ? "Whole window at its real size"
-              : "Entire display"}
+          {recordMode
+            ? "Records up to 10 seconds as a GIF"
+            : mode === "region"
+              ? "Snaps to window edges and centers"
+              : mode === "window"
+                ? "Whole window at its real size"
+                : "Entire display"}
         </span>
       </div>
 

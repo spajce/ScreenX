@@ -25,6 +25,7 @@ pub struct AppState {
     pub settings: SettingsStore,
     pub history: HistoryStore,
     pub capture: CaptureRuntime,
+    pub recording: crate::record::RecordingRuntime,
 }
 
 impl AppState {
@@ -70,6 +71,7 @@ impl AppState {
             settings,
             history,
             capture: CaptureRuntime::default(),
+            recording: crate::record::RecordingRuntime::default(),
         })
     }
 }

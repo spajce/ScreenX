@@ -22,6 +22,19 @@ Hard rules: no unbounded queues; drop policy is explicit (prefer duplicating the
 dropping audio); every stage is timestamp-driven, never wall-clock-driven; nothing encodes on the
 main or UI thread.
 
+## Current state (M3 slice): GIF region recording
+
+The shipped path is deliberately smaller than the pipeline above: `src-tauri/src/record.rs` runs a
+pinray session on a `screenx-recorder` thread, crops each frame in Rust (**the macOS
+ScreenCaptureKit backend ignores `crop_rect`** — verify with a probe before assuming otherwise),
+scales to `GIF_MAX_EDGE` (800), and appends to a `GifWriter` (`crates/screenx-record/src/gif_writer.rs`)
+at 15 fps. Per-frame `delay` is the measured interval between frame starts, so playback tracks wall
+clock under encode load; pause freezes encoded time and resume resets the interval. Caps: 10 s and
+`frames_for_seconds(10)` frames. The HUD (`src/features/recorder/RecorderHud.tsx`) polls
+`recording_status`; stop/cancel are async commands that join the worker or delete the partial file.
+Close overlay windows before starting — otherwise the recording captures them. MP4, audio, trim,
+and non-region sources are not implemented yet; do not describe them as shipped.
+
 ## pinray specifics
 
 - Build with `CaptureSession::builder()`: `capture_source(region|window|monitor)`,

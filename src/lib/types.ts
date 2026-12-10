@@ -78,7 +78,7 @@ export interface Rect {
   height: number;
 }
 
-export type OverlayMode = "region" | "window" | "monitor" | "fullscreen" | "last";
+export type OverlayMode = "region" | "window" | "monitor" | "fullscreen" | "last" | "record";
 
 export interface FramePayload {
   captureId: string;
@@ -89,6 +89,24 @@ export interface FramePayload {
   scale: number;
   mode: OverlayMode;
   lastRect: Rect | null;
+}
+
+export interface RecordingStatus {
+  active: boolean;
+  paused: boolean;
+  elapsedMs: number;
+  frames: number;
+  width: number;
+  height: number;
+}
+
+export interface RecordingResult {
+  path: string;
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+  frames: number;
 }
 
 export interface WindowPayload {

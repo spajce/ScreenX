@@ -200,6 +200,23 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return { hotkeyError: null } as T;
     case "toast_payload":
       return null as T;
+    case "recording_status":
+      return {
+        active: false,
+        paused: false,
+        elapsedMs: 0,
+        frames: 0,
+        width: 0,
+        height: 0,
+      } as T;
+    case "recording_pause":
+    case "recording_stop":
+    case "recording_cancel":
+      return fail({
+        code: "RECORDING_UNAVAILABLE",
+        message: "Recording runs in the desktop window, not the browser preview.",
+        hint: "Start the app with pnpm tauri dev and press ⌃⌥⌘4.",
+      });
     case "begin_capture":
     case "overlay_frame":
     case "overlay_windows":

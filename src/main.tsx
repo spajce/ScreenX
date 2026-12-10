@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { Overlay } from "./features/capture/Overlay";
+import { RecorderHud } from "./features/recorder/RecorderHud";
 import { Toast } from "./features/capture/Toast";
 import type { OverlayMode } from "./lib/types";
 import "./styles.css";
@@ -11,6 +12,7 @@ const monitorParam = params.get("overlay");
 const toast = params.has("toast");
 const editorId = params.get("editor");
 const pinId = params.get("pin");
+const recorder = params.has("recorder");
 const EditorPage = lazy(() =>
   import("./features/editor/EditorPage").then((module) => ({ default: module.EditorPage })),
 );
@@ -23,14 +25,24 @@ const monitorId = monitorParam ? Number(monitorParam) : null;
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root");
 
-if (monitorId !== null || toast || editorId || pinId) {
+if (monitorId !== null || toast || editorId || pinId || recorder) {
   document.documentElement.classList.add("dark");
-  document.body.dataset.surface = toast ? "toast" : editorId ? "editor" : pinId ? "pin" : "overlay";
+  document.body.dataset.surface = recorder
+    ? "recorder"
+    : toast
+      ? "toast"
+      : editorId
+        ? "editor"
+        : pinId
+          ? "pin"
+          : "overlay";
 }
 
 createRoot(container).render(
   <StrictMode>
-    {editorId ? (
+    {recorder ? (
+      <RecorderHud />
+    ) : editorId ? (
       <Suspense fallback={null}>
         <EditorPage captureId={editorId} />
       </Suspense>

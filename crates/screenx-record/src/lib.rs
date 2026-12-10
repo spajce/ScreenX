@@ -2,6 +2,12 @@ use std::time::Duration;
 
 use screenx_core::{Result, ScreenxError, Size};
 
+pub mod frame;
+pub mod gif_writer;
+
+pub use frame::{ScaledFrame, crop_and_scale};
+pub use gif_writer::GifWriter;
+
 pub const MAX_DURATION_SECS: u64 = 30 * 60;
 pub const MAX_FPS: u32 = 60;
 pub const MAX_EDGE: u32 = 7_680;

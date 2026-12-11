@@ -29,7 +29,8 @@
       "assetProtocol": {
         "enable": true,
         "scope": [
-          "$CACHE/**"
+          "$CACHE/**",
+          "$APPDATA/thumbs/**"
         ]
       }
     }

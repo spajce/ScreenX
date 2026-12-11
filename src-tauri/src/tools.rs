@@ -87,8 +87,8 @@ fn render_and_save(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
 
-    // The asset protocol is scoped to the cache directory, so stage a copy
-    // there for the in-app preview.
+    // The asset protocol is scoped to the cache directory and the thumbnail
+    // tree, so stage a copy there for the in-app preview.
     let preview = app
         .path()
         .app_cache_dir()

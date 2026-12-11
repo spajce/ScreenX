@@ -69,7 +69,8 @@ pub fn history_delete(state: State<'_, AppState>, id: String) -> Result<(), AppE
 }
 
 /// Assets the webview may display: copies (or hard-links) the original into
-/// the app cache because the asset protocol is scoped to `$CACHE/**` only.
+/// the app cache because the asset protocol is scoped to `$CACHE/**` and the
+/// persistent thumbnail tree under `$APPDATA/thumbs/**`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewAsset {

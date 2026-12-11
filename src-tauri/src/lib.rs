@@ -449,6 +449,32 @@ pub fn run() {
                         });
                     }
                 }
+                if std::env::var_os("SCREENX_VIEWER_CUTOUT").is_some() {
+                    let state = app.state::<AppState>();
+                    if let Ok(rows) = state.history.list("", 50)
+                        && let Some(row) = rows
+                            .iter()
+                            .find(|row| {
+                                row.kind == screenx_store::CaptureKind::Image
+                                    && std::path::Path::new(&row.file_path).is_file()
+                            })
+                    {
+                        let id = row.id.clone();
+                        let handle = app.handle().clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(1000));
+                            if let Some(window) = handle.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                                let _ = window.eval(format!("window.location.hash = 'preview={id}';"));
+                                std::thread::sleep(std::time::Duration::from_millis(1500));
+                                let click = "document.querySelector('button[aria-label=\"Remove background\"]')?.click()";
+                                let _ = window.eval(click);
+                            }
+                            tracing::info!(capture = %id, "viewer cutout dev hook opened");
+                        });
+                    }
+                }
                 if std::env::var_os("SCREENX_PREVIEW_ON_START").is_some() {
                     let state = app.state::<AppState>();
                     let images_only = std::env::var_os("SCREENX_PREVIEW_KIND")
@@ -507,6 +533,7 @@ pub fn run() {
             commands::history_list,
             commands::history_delete,
             commands::preview_asset,
+            tools::remove_background,
             commands::settings_get,
             commands::settings_set,
             capture::begin_capture,

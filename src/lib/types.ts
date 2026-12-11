@@ -227,6 +227,16 @@ export interface GeneratedQr {
   height: number;
 }
 
+/** A subject cutout filed in history. */
+export interface BackgroundCutout {
+  captureId: string;
+  path: string;
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
 /** A resized or re-encoded copy of an image capture. */
 export interface ExportedCopy {
   captureId: string;

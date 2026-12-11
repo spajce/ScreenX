@@ -51,8 +51,9 @@ redact, pin, OCR, or record — without leaving the keyboard.
 - **Find again** — searchable local history with an in-app viewer (image zoom/pan, video and GIF
   playback, trim recordings, Copy path, annotate, pin).
 - **Tools** — read text from captures (on-device OCR, models download once), generate and scan QR
-  codes, and export resized or re-encoded copies (PNG, JPEG, WebP). The overlay color picker (`C`)
-  copies the sampled hex. Background removal and the thumbnailer are still planned (M4).
+  codes, export resized or re-encoded copies (PNG, JPEG, WebP), and cut the subject out of a photo
+  with a transparent background (macOS Vision, no model download). History rows show real
+  thumbnails, and the overlay color picker (`C`) copies the sampled hex.
 
 Local-first by design: no account, no telemetry, and no network access unless you explicitly
 download a model, check for updates, or configure an upload destination.

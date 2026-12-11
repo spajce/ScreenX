@@ -541,7 +541,7 @@ fn finish(
     let width = image.width;
     let height = image.height;
     let settings = state.settings.get();
-    let (saved, clipboard_image, annotation_json) = match annotations {
+    let (saved, clipboard_image, annotation_json, thumb_source) = match annotations {
         Some((json, overlay_png)) => {
             let document = Document::from_json(&json)?;
             let overlay = match overlay_png.filter(|raw| !raw.is_empty()) {
@@ -556,12 +556,21 @@ fn finish(
                     ScreenxError::InvalidInput(format!("decode annotated capture: {error}"))
                 })?
                 .to_rgba8();
+            let thumb = decoded.clone();
             let clipboard =
                 RasterImage::new(decoded.width(), decoded.height(), decoded.into_raw())?;
-            (saved, clipboard, Some(json))
+            (saved, clipboard, Some(json), thumb)
         }
-        None => (save::save_png(app, &settings, &image)?, image, None),
+        None => {
+            let saved = save::save_png(app, &settings, &image)?;
+            let thumb = image::RgbaImage::from_raw(image.width, image.height, image.rgba.clone())
+                .ok_or_else(|| {
+                ScreenxError::InvalidInput("capture bytes are misaligned".into())
+            })?;
+            (saved, image, None, thumb)
+        }
     };
+    let thumb_path = save::save_thumb(&state.paths.thumbs_dir, &thumb_source, 320);
     let summary = state.history.insert(&NewCapture {
         kind: CaptureKind::Image,
         mode: mode.store_mode(),
@@ -569,7 +578,7 @@ fn finish(
         height,
         format: "png".into(),
         file_path: saved.path.display().to_string(),
-        thumb_path: None,
+        thumb_path,
         app_name: None,
         monitor: Some(frame.monitor.name.clone()),
         bytes: saved.bytes,

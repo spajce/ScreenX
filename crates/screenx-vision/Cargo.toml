@@ -18,4 +18,11 @@ sha2 = "0.10"
 tracing.workspace = true
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-video = "0.3"
+objc2-vision = { version = "0.3", features = ["objc2-core-video"] }

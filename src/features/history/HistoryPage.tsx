@@ -1,3 +1,4 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import type { MouseEvent } from "react";
 import clsx from "clsx";
@@ -51,9 +52,18 @@ function Thumb({ item }: { item: CaptureSummary }) {
       )}
       aria-hidden
     >
-      <span className="text-subtle">
-        <KindIcon kind={item.kind} />
-      </span>
+      {item.thumbPath ? (
+        <img
+          src={convertFileSrc(item.thumbPath)}
+          alt=""
+          className="size-full object-cover"
+          draggable={false}
+        />
+      ) : (
+        <span className="text-subtle">
+          <KindIcon kind={item.kind} />
+        </span>
+      )}
       {item.durationMs != null ? (
         <span className="absolute right-1 bottom-1 rounded-[3px] bg-canvas/80 px-1 font-mono text-[9px] text-fg">
           {formatDuration(item.durationMs)}

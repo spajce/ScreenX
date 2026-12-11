@@ -3,6 +3,7 @@ import { mockInvoke } from "./mock";
 import type {
   AppErrorPayload,
   AppInfo,
+  BackgroundCutout,
   CaptureStatus,
   CaptureSummary,
   CommitResult,
@@ -134,6 +135,8 @@ export const api = {
   ocrScan: (captureId: string) => call<OcrResult>("ocr_scan", { captureId }),
   exportCopy: (captureId: string, format: "png" | "jpeg" | "webp", maxEdge?: number) =>
     call<ExportedCopy>("export_copy", { captureId, format, maxEdge: maxEdge ?? null }),
+  removeBackground: (captureId: string) =>
+    call<BackgroundCutout>("remove_background", { captureId }),
   qrGenerate: (text: string, size?: number) => call<GeneratedQr>("qr_generate", { text, size }),
   getSettings: () => call<Settings>("settings_get"),
   setSettings: (settings: Settings) => call<Settings>("settings_set", { settings }),

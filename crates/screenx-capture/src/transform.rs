@@ -13,6 +13,21 @@ use image::imageops::FilterType as ResizeFilter;
 use image::{ExtendedColorType, ImageEncoder, RgbaImage};
 use screenx_core::{Result, ScreenxError};
 
+/// Downscale to fit `max_edge`, preserving aspect and gamma.
+///
+/// Used for history thumbnails; the result is a fresh image the caller owns.
+pub fn thumbnail(image: &RgbaImage, max_edge: u32) -> RgbaImage {
+    let (width, height) = image.dimensions();
+    let edge = width.max(height);
+    if edge <= max_edge {
+        return image.clone();
+    }
+    let scale = f64::from(max_edge) / f64::from(edge);
+    let target_width = ((f64::from(width) * scale).round() as u32).max(1);
+    let target_height = ((f64::from(height) * scale).round() as u32).max(1);
+    image::imageops::resize(image, target_width, target_height, ResizeFilter::Triangle)
+}
+
 /// Output containers the editor and tools can write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -105,6 +120,15 @@ pub fn encode(image: &RgbaImage, format: OutputFormat) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
     use image::Rgba;
+
+    #[test]
+    fn thumbnail_fits_the_long_edge() {
+        let image = RgbaImage::from_pixel(1600, 900, Rgba([9, 8, 7, 255]));
+        let thumb = thumbnail(&image, 320);
+        assert_eq!(thumb.dimensions(), (320, 180));
+        let small = RgbaImage::from_pixel(100, 80, Rgba([1, 2, 3, 255]));
+        assert_eq!(thumbnail(&small, 320).dimensions(), (100, 80));
+    }
 
     #[test]
     fn fit_to_edge_preserves_aspect_and_never_upscales() {

@@ -11,7 +11,7 @@ cancel token.
 
 ## Current state (2026-12-11)
 
-QR, on-device OCR, and image export copies ship; background removal and the thumbnailer do not.
+QR, on-device OCR, image export copies, subject cutouts, and history thumbnails ship.
 
 - QR lives in `screenx-vision::qr` (`scan`, `generate`), exposed as `qr_scan`/`qr_generate`.
   Generated PNGs are written next to captures and staged under `app_cache_dir/tools` because the
@@ -23,9 +23,18 @@ QR, on-device OCR, and image export copies ship; background removal and the thum
   `text-recognition.onnx` into `<appdata>/models/ocrs`, verifies pinned SHA-256 digests, and writes
   atomically; `OcrRuntime` caches the RTen engine and returns trimmed lines. Debug builds are far
   too slow for RTen — time OCR in release. Never log recognized text.
+- Background removal lives in `screenx-vision::background` and wraps Vision's
+  `VNGenerateForegroundInstanceMaskRequest` on macOS: no model download, one shot, ~0.4 s for a
+  640x480 photo. The mask is applied to alpha and the cutout is filed as `<stem> (cutout).png` with
+  a history row and thumbnail. Non-macOS returns an explicit unsupported error; the planned
+  outline-core + ONNX path (and its model manager) is still the cross-platform route.
+- History thumbnails are generated at save time by `capture::save::save_thumb` (320 px long edge,
+  `screenx_capture::thumbnail`) into `<data>/thumbs/<id>.png`; the history list renders them through
+  the asset protocol and falls back to a kind icon when absent. Rows saved before this landed have
+  no thumbnail and are not backfilled.
 - The overlay's color picker (`C`) is the shipped color tool.
 
-Do not describe OCR, background removal, or the thumbnailer as available until they land.
+Still open: multi-language OCR, fixture CER gate, and the cross-platform background-removal path.
 
 ## OCR (tesseract primary, ocrs fallback)
 

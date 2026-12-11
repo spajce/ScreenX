@@ -5,7 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use screenx_core::{CaptureId, Result, ScreenxError};
+pub use screenx_core::CaptureId;
+use screenx_core::{Result, ScreenxError};
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS meta (

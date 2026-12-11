@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Scissors,
   Trash2,
+  Wand2,
   X,
   ZoomIn,
   ZoomOut,
@@ -58,6 +59,7 @@ export function CaptureViewer({
   const [exportFormat, setExportFormat] = useState<"png" | "jpeg" | "webp">("png");
   const [exportEdge, setExportEdge] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [cutting, setCutting] = useState(false);
   const [exported, setExported] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -344,6 +346,36 @@ export function CaptureViewer({
                 title="Pin"
               >
                 <Pin className="size-3.5" />
+              </Button>
+            ) : null}
+            {item.kind === "image" ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={cutting}
+                onClick={async () => {
+                  setCutting(true);
+                  setExportError(null);
+                  try {
+                    const cutout = await api.removeBackground(item.id);
+                    setExported(cutout.fileName);
+                    onChanged?.();
+                  } catch (reason) {
+                    setExportError(
+                      reason instanceof Error ? reason.message : "The cutout could not be made.",
+                    );
+                  } finally {
+                    setCutting(false);
+                  }
+                }}
+                aria-label="Remove background"
+                title="Remove background"
+              >
+                {cutting ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Wand2 className="size-3.5" />
+                )}
               </Button>
             ) : null}
             <Button

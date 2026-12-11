@@ -37,6 +37,12 @@ Shipped in the current build (versions are pinned by `Cargo.lock`):
 | FFmpeg                                   | 7.1.1 (LGPL build)  | LGPL-2.1-or-later | sidecar executable only; H.264/HEVC encode and AAC remux; not distributed in the repo; build script + notice |
 | gif                                      | 0.14.2              | MIT OR Apache-2.0 | attribution only                                                                                             |
 | rxing                                    | 0.9.4               | Apache-2.0        | attribution only; QR encode/decode                                                                           |
+| ocrs                                     | 0.14.0              | Apache-2.0        | attribution only; OCR inference via RTen                                                                     |
+| rten                                     | 0.28.0              | Apache-2.0 OR MIT | attribution only; ONNX inference runtime                                                                     |
+| ureq / sha2                              | 2.12.1 / 0.10.9     | Apache-2.0 OR MIT | attribution only; model download + digest verification                                                       |
+| objc2 (macOS)                            | 0.6.5               | MIT               | attribution only; Vision/Core Video interop                                                                 |
+| objc2-foundation / objc2-core-graphics   | 0.3.2               | MIT               | attribution only                                                                                             |
+| objc2-core-video / objc2-vision (macOS)  | 0.3.2               | Zlib OR Apache-2.0 OR MIT | attribution only; on-device subject mask                                                              |
 | rusqlite (bundled SQLite 3.x)            | 0.43.0              | MIT               | SQLite public-domain notice in About                                                                         |
 | serde / serde_json                       | 1.x                 | Apache-2.0 OR MIT | attribution only                                                                                             |
 | chrono                                   | 0.4.45              | Apache-2.0 OR MIT | attribution only                                                                                             |
@@ -45,8 +51,7 @@ Shipped in the current build (versions are pinned by `Cargo.lock`):
 
 Planned (not yet linked; add the row when the dependency lands):
 ez-ffmpeg 0.20.0 (Apache-2.0), imageproc 0.27.0, fast_image_resize 6.2.0, photon-rs 0.3.3
-(Apache-2.0), outline-core 0.3.0 (MIT), tesseract 0.15.2 (MIT), ocrs 0.14.0 (Apache-2.0),
-arboard 3.7.0, enigo 0.6.1.
+(Apache-2.0), outline-core 0.3.0 (MIT), tesseract 0.15.2 (MIT), arboard 3.7.0, enigo 0.6.1.
 
 ## 2. Runtime (JavaScript)
 

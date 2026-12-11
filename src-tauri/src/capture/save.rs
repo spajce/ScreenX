@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use image::RgbaImage;
+
 use tauri::{AppHandle, Manager};
 
 use screenx_capture::RasterImage;
@@ -79,6 +81,16 @@ pub(crate) fn unique_path_with(directory: &Path, extension: &str) -> PathBuf {
         counter += 1;
     }
     path
+}
+
+/// Write a max-edge thumbnail next to the history rows and return its path.
+pub fn save_thumb(dir: &Path, image: &RgbaImage, max_edge: u32) -> Option<String> {
+    std::fs::create_dir_all(dir).ok()?;
+    let id = screenx_store::CaptureId::new();
+    let path = dir.join(format!("{}.png", id.as_str()));
+    let thumb = screenx_capture::thumbnail(image, max_edge);
+    thumb.save(&path).ok()?;
+    Some(path.display().to_string())
 }
 
 #[cfg(test)]

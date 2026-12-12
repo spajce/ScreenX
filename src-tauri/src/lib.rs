@@ -576,14 +576,16 @@ pub fn run() {
         ])
         .build(context)
         .expect("failed to build ScreenX")
-        .run(|app, event| {
-            if matches!(event, tauri::RunEvent::Reopen { .. }) {
-                show_main(app);
+        .run(|_app, _event| {
+            // Clicking the dock icon is a macOS-only reopen event; Windows and Linux
+            // reopen through the taskbar or launcher entry the OS already provides.
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                show_main(_app);
             }
         });
 }
 
-#[cfg(any(debug_assertions, feature = "dev-hooks"))]
 #[cfg(any(debug_assertions, feature = "dev-hooks"))]
 fn stage_demo_image(app: &tauri::AppHandle, source: &str) -> Option<String> {
     let image = image::open(source).ok()?.to_rgba8();

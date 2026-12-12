@@ -7,6 +7,7 @@ import type {
   Settings,
 } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
+import { CAPTURE_ACCELERATOR, formatShortcut, RECORD_ACCELERATOR } from "./keys";
 
 const now = Date.now();
 const minute = 60_000;
@@ -215,7 +216,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return fail({
         code: "RECORDING_UNAVAILABLE",
         message: "Recording runs in the desktop window, not the browser preview.",
-        hint: "Start the app with pnpm tauri dev and press ⌃⌥⌘4.",
+        hint: `Start the app with pnpm tauri dev and press ${formatShortcut(RECORD_ACCELERATOR)}.`,
       });
     case "begin_capture":
     case "overlay_frame":
@@ -227,7 +228,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return fail({
         code: "CAPTURE_UNAVAILABLE",
         message: "Capture runs in the desktop window, not the browser preview.",
-        hint: "Start the app with pnpm tauri dev and press ⌃⌥⌘3.",
+        hint: `Start the app with pnpm tauri dev and press ${formatShortcut(CAPTURE_ACCELERATOR)}.`,
       });
     case "settings_get":
       return readSettings() as T;

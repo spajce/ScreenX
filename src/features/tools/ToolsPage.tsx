@@ -3,6 +3,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { Check, Copy, Loader2, QrCode, ScanLine, ScanText } from "lucide-react";
 import { api, inTauri } from "../../lib/bridge";
 import { formatDimensions } from "../../lib/format";
+import { formatShortcut } from "../../lib/keys";
 import type { GeneratedQr, OcrResult, QrDetection } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 import { Kbd } from "../../components/ui/Kbd";
@@ -198,8 +199,8 @@ export function ToolsPage() {
           <div className="px-4 py-4">
             <div className="flex items-center justify-between gap-3">
               <p className="text-[12.5px] text-muted">
-                Scans the newest image in history. Use <Kbd>⌘</Kbd> <Kbd>V</Kbd> to paste a link
-                instead if you only need the URL.
+                Scans the newest image in history. Use <Kbd>{formatShortcut("CommandOrControl+V")}</Kbd> to
+                paste a link instead if you only need the URL.
               </p>
               <Button variant="secondary" onClick={scanLatest} disabled={!desktop || scanning}>
                 {scanning ? (

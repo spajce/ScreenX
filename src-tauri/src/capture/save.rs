@@ -73,7 +73,12 @@ fn unique_path(directory: &Path) -> PathBuf {
 
 pub(crate) fn unique_path_with(directory: &Path, extension: &str) -> PathBuf {
     let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S");
-    let base = format!("ScreenX {stamp}");
+    unique_path_for(directory, &format!("ScreenX {stamp}"), extension)
+}
+
+/// The collision walker on its own, so a test can pin the base name instead of
+/// racing the clock across a second boundary.
+fn unique_path_for(directory: &Path, base: &str, extension: &str) -> PathBuf {
     let mut path = directory.join(format!("{base}.{extension}"));
     let mut counter = 2;
     while path.exists() {
@@ -95,17 +100,19 @@ pub fn save_thumb(dir: &Path, image: &RgbaImage, max_edge: u32) -> Option<String
 
 #[cfg(test)]
 mod tests {
-    use super::unique_path;
+    use super::unique_path_for;
 
     #[test]
     fn collision_adds_a_suffix() {
         let dir = std::env::temp_dir().join(format!("screenx-save-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
-        let first = unique_path(&dir);
+        let base = "ScreenX 2026-01-02 03.04.05";
+        let first = unique_path_for(&dir, base, "png");
         std::fs::write(&first, b"x").expect("seed");
-        let second = unique_path(&dir);
+        let second = unique_path_for(&dir, base, "png");
         assert_ne!(first, second);
-        assert!(second.to_string_lossy().contains(" 2.png"));
+        assert!(second.to_string_lossy().ends_with(" 2.png"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

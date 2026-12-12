@@ -10,6 +10,7 @@ import {
   Check,
 } from "lucide-react";
 import { api, AppError } from "../../lib/bridge";
+import { CAPTURE_ACCELERATOR, RECORD_ACCELERATOR, shortcutParts } from "../../lib/keys";
 import type { AppInfo, Settings, Theme } from "../../lib/types";
 import { DEFAULT_SETTINGS } from "../../lib/types";
 import { applyTheme } from "../../lib/theme";
@@ -195,18 +196,16 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
         <Section title="Capture" description="Global shortcuts; conflicts are detected before they are saved.">
           <Row label="Region" hint="Drag, release, copied.">
             <span className="flex items-center gap-1">
-              <Kbd>⌃</Kbd>
-              <Kbd>⌥</Kbd>
-              <Kbd>⌘</Kbd>
-              <Kbd>3</Kbd>
+              {shortcutParts(CAPTURE_ACCELERATOR).map((part) => (
+                <Kbd key={part}>{part}</Kbd>
+              ))}
             </span>
           </Row>
           <Row label="Record a region" hint="Saves a GIF, up to 10 seconds.">
             <span className="flex items-center gap-1">
-              <Kbd>⌃</Kbd>
-              <Kbd>⌥</Kbd>
-              <Kbd>⌘</Kbd>
-              <Kbd>4</Kbd>
+              {shortcutParts(RECORD_ACCELERATOR).map((part) => (
+                <Kbd key={part}>{part}</Kbd>
+              ))}
             </span>
           </Row>
         </Section>

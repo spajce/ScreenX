@@ -505,13 +505,12 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
                 type="button"
                 onClick={() => {
                   setBusy(true);
-                  api
-                    .openWindowPicker()
-                    .then(() => api.overlayCancel())
-                    .catch((reason: unknown) => {
-                      setBusy(false);
-                      setError(reason instanceof Error ? reason.message : String(reason));
-                    });
+                  // The command closes the overlay before it opens the picker: a
+                  // webview created under the overlay stays blank on Windows.
+                  api.openWindowPicker().catch((reason: unknown) => {
+                    setBusy(false);
+                    setError(reason instanceof Error ? reason.message : String(reason));
+                  });
                 }}
                 disabled={busy}
                 aria-label="Record one window"

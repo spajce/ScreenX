@@ -405,6 +405,13 @@ pub fn run() {
                         let _ = editor::open_window(app.handle(), &row.id);
                     }
                 }
+                if std::env::var_os("SCREENX_WINDOWS_ON_START").is_some() {
+                    let handle = app.handle().clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(1500));
+                        let _ = record::open_window_picker(&handle);
+                    });
+                }
                 if std::env::var_os("SCREENX_PIN_ON_START").is_some() {
                     let state = app.state::<AppState>();
                     if let Ok(rows) = state.history.list("", 10)

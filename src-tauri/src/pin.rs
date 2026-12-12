@@ -145,7 +145,10 @@ pub(crate) fn open_pin(app: &AppHandle, capture_id: &str) -> Result<PinPayload, 
 }
 
 #[tauri::command]
-pub fn pin_capture(app: AppHandle, capture_id: String) -> Result<PinPayload, AppError> {
+pub async fn pin_capture(app: AppHandle, capture_id: String) -> Result<PinPayload, AppError> {
+    // Async on purpose: a sync command runs on the main thread, and building a
+    // webview window there deadlocks the event loop on Windows (the command
+    // never returns and the pin never appears).
     open_pin(&app, &capture_id)
 }
 

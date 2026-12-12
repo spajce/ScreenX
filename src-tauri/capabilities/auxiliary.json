@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "auxiliary",
+  "description": "Short-lived windows: the recorder HUD and its recording frame, the region overlay, pinned captures and the toast. They need window dragging because their chrome is drawn in the webview.",
+  "windows": ["recorder", "recording-frame", "overlay-*", "pin-*", "toast"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}

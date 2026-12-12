@@ -14,8 +14,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use pinray::{
-    AudioCapture, CaptureEvent, CaptureSession, PixelFormat, Rect as CaptureRect, SourceId,
-    VideoCaptureTarget,
+    AudioCapture, CaptureEvent, CaptureSession, CursorMode, PixelFormat, Rect as CaptureRect,
+    SourceId, VideoCaptureTarget,
 };
 use screenx_capture::MonitorInfo;
 use screenx_core::{Result, ScreenxError};
@@ -34,6 +34,7 @@ use crate::recorder_audio::AudioSink;
 use crate::state::AppState;
 
 const HUD_LABEL: &str = "recorder";
+const FRAME_LABEL: &str = "recording-frame";
 const MP4_MAX_EDGE: u32 = 1920;
 const MP4_MAX_DURATION_SECS: u64 = 300;
 
@@ -79,6 +80,7 @@ pub struct RecordingStatus {
     pub format: String,
     pub audio: bool,
     pub camera: bool,
+    pub cursor: bool,
 }
 
 /// What the stop command hands back to the HUD.
@@ -121,6 +123,7 @@ struct Active {
     frames: Arc<AtomicU64>,
     audio: bool,
     camera: bool,
+    cursor: bool,
     done: Arc<Mutex<Option<Outcome>>>,
     handle: Option<JoinHandle<()>>,
 }
@@ -155,6 +158,7 @@ impl RecordingRuntime {
                 format: format_label(active.format).to_string(),
                 audio: active.audio,
                 camera: active.camera,
+                cursor: active.cursor,
             },
             None => RecordingStatus {
                 active: false,
@@ -166,6 +170,7 @@ impl RecordingRuntime {
                 format: String::new(),
                 audio: false,
                 camera: false,
+                cursor: false,
             },
         }
     }
@@ -271,6 +276,7 @@ pub fn start(
     format: RecordingFormat,
     audio: bool,
     camera: bool,
+    cursor: bool,
     mode: CaptureMode,
     window: Option<u32>,
 ) -> Result<RecordingStatus> {
@@ -310,6 +316,7 @@ pub fn start(
     let worker_ffmpeg = ffmpeg;
     let worker_audio = audio;
     let worker_camera = camera;
+    let worker_cursor = cursor;
     // Window recordings are grabbed through xcap per frame, but the pinray
     // session still targets the display because ScreenCaptureKit only provides
     // system audio alongside a display stream.
@@ -336,6 +343,7 @@ pub fn start(
                 worker_ffmpeg.clone(),
                 worker_audio,
                 worker_camera,
+                worker_cursor,
                 worker_stop.clone(),
                 worker_cancel.clone(),
                 worker_paused.clone(),
@@ -423,6 +431,9 @@ pub fn start(
             if let Some(window) = worker_app.get_webview_window(HUD_LABEL) {
                 let _ = window.close();
             }
+            if let Some(window) = worker_app.get_webview_window(FRAME_LABEL) {
+                let _ = window.close();
+            }
             *worker_done.lock().expect("recorder done") = Some(outcome);
         })
         .map_err(|error| ScreenxError::Other(format!("spawn recorder: {error}")))?;
@@ -442,6 +453,7 @@ pub fn start(
             frames,
             audio,
             camera,
+            cursor,
             done,
             handle: Some(handle),
         });
@@ -449,6 +461,10 @@ pub fn start(
 
     open_hud(&app, &monitor)
         .map_err(|error| ScreenxError::Other(format!("open recorder HUD: {error}")))?;
+    if mode == CaptureMode::Region {
+        open_frame(&app, &rect)
+            .map_err(|error| ScreenxError::Other(format!("open record frame: {error}")))?;
+    }
     tracing::info!(path = %path.display(), width, height, format = format_label(format), "recording started");
     Ok(state.recording.status())
 }
@@ -490,6 +506,56 @@ fn open_hud(app: &AppHandle, monitor: &MonitorInfo) -> tauri::Result<()> {
     Ok(())
 }
 
+/// A click-through border around the area being recorded. The window is
+/// excluded from capture where the platform allows it, so the guide never
+/// lands in the file.
+fn open_frame(app: &AppHandle, rect: &screenx_core::Rect) -> tauri::Result<()> {
+    if let Some(existing) = app.get_webview_window(FRAME_LABEL) {
+        let _ = existing.close();
+    }
+    WebviewWindowBuilder::new(
+        app,
+        FRAME_LABEL,
+        WebviewUrl::App("index.html#frame=1".into()),
+    )
+    .title("Recording area")
+    .inner_size(f64::from(rect.width), f64::from(rect.height))
+    .position(f64::from(rect.x), f64::from(rect.y))
+    .decorations(false)
+    .transparent(true)
+    .resizable(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(false)
+    .shadow(false)
+    .build()?;
+    if let Some(window) = app.get_webview_window(FRAME_LABEL) {
+        let _ = window.set_ignore_cursor_events(true);
+        exclude_from_capture(&window);
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn exclude_from_capture(window: &tauri::WebviewWindow) {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn SetWindowDisplayAffinity(hwnd: isize, affinity: u32) -> i32;
+    }
+    // WDA_EXCLUDEFROMCAPTURE keeps the window out of screen captures.
+    const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
+    if let Ok(hwnd) = window.hwnd() {
+        // SAFETY: the handle belongs to a window this process owns and the
+        // call only changes capture affinity.
+        unsafe {
+            let _ = SetWindowDisplayAffinity(hwnd.0 as isize, WDA_EXCLUDEFROMCAPTURE);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn exclude_from_capture(_window: &tauri::WebviewWindow) {}
+
 #[allow(clippy::too_many_arguments)]
 fn record_loop(
     app: &AppHandle,
@@ -500,6 +566,7 @@ fn record_loop(
     ffmpeg: Option<PathBuf>,
     audio: bool,
     camera: bool,
+    cursor: bool,
     stop: Arc<AtomicBool>,
     cancel: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
@@ -511,11 +578,24 @@ fn record_loop(
         .crop_rect(crop)
         .frame_rate(Some(format.frame_rate()))
         .pixel_format(PixelFormat::Bgra8888)
+        // Windows display capture only draws the pointer through the WGC
+        // backend; the DXGI path ignores the request.
+        .cursor_mode(if cursor {
+            CursorMode::Embedded
+        } else {
+            CursorMode::Hidden
+        })
         // Audio shares this queue with video; a slow frame conversion must not
         // drop system-audio packets, so keep a deep buffer.
         .queue_depth(256);
     if audio {
         builder = builder.audio(AudioCapture::SystemMix);
+    }
+    #[cfg(windows)]
+    if cursor {
+        // The DXGI backend cannot draw the pointer, so asking for it has to
+        // move display capture onto WGC as well.
+        builder = builder.backend_preference(pinray::BackendPreference::WindowsWgc);
     }
     let mut session = builder
         .build()
@@ -882,6 +962,7 @@ pub async fn record_monitor(
             RecordingFormat::Mp4,
             true,
             false,
+            true,
             CaptureMode::Monitor,
             None,
         )
@@ -979,6 +1060,7 @@ pub async fn record_window(
             RecordingFormat::Mp4,
             true,
             false,
+            true,
             CaptureMode::Window,
             Some(window.id),
         )

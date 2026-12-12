@@ -4,6 +4,7 @@ import App from "./App";
 import { Overlay } from "./features/capture/Overlay";
 import { WindowPickerPage } from "./features/recorder/WindowPickerPage";
 import { RecorderHud } from "./features/recorder/RecorderHud";
+import { RecordingFrame } from "./features/recorder/RecordingFrame";
 import { Toast } from "./features/capture/Toast";
 import type { OverlayMode } from "./lib/types";
 import "./styles.css";
@@ -16,6 +17,7 @@ const toast = params.has("toast");
 const editorId = params.get("editor");
 const pinId = params.get("pin");
 const recorder = params.has("recorder");
+const frame = params.has("frame");
 const trimId = params.get("trim");
 const windowsPicker = params.has("windows");
 const EditorPage = lazy(() =>
@@ -36,9 +38,20 @@ const monitorId =
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root");
 
-if (monitorId !== null || toast || editorId || pinId || recorder || trimId || windowsPicker) {
+if (
+  monitorId !== null ||
+  toast ||
+  editorId ||
+  pinId ||
+  recorder ||
+  frame ||
+  trimId ||
+  windowsPicker
+) {
   document.documentElement.classList.add("dark");
-  document.body.dataset.surface = recorder
+  document.body.dataset.surface = frame
+    ? "frame"
+    : recorder
     ? "recorder"
     : toast
       ? "toast"
@@ -55,7 +68,9 @@ if (monitorId !== null || toast || editorId || pinId || recorder || trimId || wi
 
 createRoot(container).render(
   <StrictMode>
-    {recorder ? (
+    {frame ? (
+      <RecordingFrame />
+    ) : recorder ? (
       <RecorderHud />
     ) : windowsPicker ? (
       <WindowPickerPage />

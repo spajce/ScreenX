@@ -156,8 +156,11 @@ fn maybe_start_capture(app: &AppHandle) {
                 return;
             };
             if std::env::var_os("SCREENX_TRIM_ON_START").is_some()
-                && let Err(error) =
-                    crate::trim::trim_open(handle.clone(), handle.state(), row.id.clone())
+                && let Err(error) = tauri::async_runtime::block_on(crate::trim::trim_open(
+                    handle.clone(),
+                    handle.state(),
+                    row.id.clone(),
+                ))
             {
                 tracing::warn!(%error, "trim hook: could not open trim window");
             }

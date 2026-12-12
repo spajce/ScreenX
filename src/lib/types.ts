@@ -1,4 +1,4 @@
-export type Page = "history" | "settings";
+export type Page = "history" | "settings" | "tools";
 
 export interface MonitorInfo {
   id: number;
@@ -14,13 +14,7 @@ export interface MonitorInfo {
 export type CaptureKind = "image" | "video" | "gif" | "file";
 
 export type CaptureMode =
-  | "region"
-  | "window"
-  | "monitor"
-  | "screen"
-  | "last"
-  | "scrolling"
-  | "recording";
+  "region" | "window" | "monitor" | "screen" | "last" | "scrolling" | "recording";
 
 export interface CaptureSummary {
   id: string;
@@ -44,6 +38,22 @@ export interface HistoryQuery {
   kind?: CaptureKind | "all";
   limit?: number;
   offset?: number;
+}
+
+export interface TrimResult {
+  captureId: string;
+  path: string;
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+  durationMs: number;
+}
+
+export interface PreviewAsset {
+  path: string;
+  width: number;
+  height: number;
 }
 
 export interface AppInfo {
@@ -78,7 +88,9 @@ export interface Rect {
   height: number;
 }
 
-export type OverlayMode = "region" | "window" | "monitor" | "fullscreen" | "last";
+export type OverlayMode = "region" | "window" | "monitor" | "fullscreen" | "last" | "record";
+
+export type RecordingFormat = "mp4" | "gif";
 
 export interface FramePayload {
   captureId: string;
@@ -89,6 +101,35 @@ export interface FramePayload {
   scale: number;
   mode: OverlayMode;
   lastRect: Rect | null;
+}
+
+export interface RecordingStatus {
+  active: boolean;
+  paused: boolean;
+  elapsedMs: number;
+  frames: number;
+  width: number;
+  height: number;
+  format: RecordingFormat | "";
+  audio: boolean;
+  camera: boolean;
+}
+
+export interface RecordingResult {
+  path: string;
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+  frames: number;
+}
+
+export interface WindowSummary {
+  id: number;
+  appName: string;
+  title: string;
+  width: number;
+  height: number;
 }
 
 export interface WindowPayload {
@@ -169,4 +210,51 @@ export interface EditorExportArgs {
   overlayPng: string | null;
   format: "png" | "jpeg" | "webp";
   action: "copy" | "save";
+}
+
+/** A decoded QR symbol returned by the vision engine. */
+export interface QrDetection {
+  text: string;
+  format: string;
+}
+
+/** A rendered QR code saved next to captures. */
+export interface GeneratedQr {
+  path: string;
+  previewPath: string;
+  fileName: string;
+  width: number;
+  height: number;
+}
+
+/** A subject cutout filed in history. */
+export interface BackgroundCutout {
+  captureId: string;
+  path: string;
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+/** A resized or re-encoded copy of an image capture. */
+export interface ExportedCopy {
+  captureId: string;
+  path: string;
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+  format: string;
+}
+
+export interface OcrLine {
+  text: string;
+}
+
+export interface OcrResult {
+  text: string;
+  lines: OcrLine[];
+  engine: string;
+  durationMs: number;
 }

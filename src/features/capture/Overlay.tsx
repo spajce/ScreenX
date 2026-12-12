@@ -1,11 +1,26 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Pencil } from "lucide-react";
+import {
+  AppWindow,
+  Camera,
+  CameraOff,
+  Circle,
+  Monitor,
+  Pencil,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../../lib/bridge";
 import { scaleDocument } from "../editor/doc";
 import { renderAnnotations } from "../editor/render";
-import type { FramePayload, OverlayMode, Rect, WindowPayload } from "../../lib/types";
+import type {
+  FramePayload,
+  OverlayMode,
+  RecordingFormat,
+  Rect,
+  WindowPayload,
+} from "../../lib/types";
 import {
   buildSnapLines,
   initialSelection,
@@ -54,6 +69,10 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
   const [frame, setFrame] = useState<FramePayload | null>(null);
   const [windows, setWindows] = useState<WindowPayload[]>([]);
   const [mode, setMode] = useState<OverlayMode>(initialMode);
+  const recordMode = mode === "record";
+  const [recordFormat, setRecordFormat] = useState<RecordingFormat>("mp4");
+  const [recordAudio, setRecordAudio] = useState(true);
+  const [recordCamera, setRecordCamera] = useState(false);
   const [selection, setSelection] = useState<Rect | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [hover, setHover] = useState<Rect | null>(null);
@@ -132,12 +151,23 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
         }
       }
 
-      api.overlayCommit(monitorId, rect, intent, document, overlayPng).catch((reason: unknown) => {
-        setBusy(false);
-        setError(reason instanceof Error ? reason.message : String(reason));
-      });
+      api
+        .overlayCommit(
+          monitorId,
+          rect,
+          intent,
+          document,
+          overlayPng,
+          recordMode ? recordFormat : null,
+          recordMode && recordFormat === "mp4" ? recordAudio : false,
+          recordMode && recordFormat === "mp4" ? recordCamera : false,
+        )
+        .catch((reason: unknown) => {
+          setBusy(false);
+          setError(reason instanceof Error ? reason.message : String(reason));
+        });
     },
-    [busy, frame, monitorId, selection],
+    [busy, frame, monitorId, recordAudio, recordCamera, recordFormat, recordMode, selection],
   );
 
   const sampleColor = useCallback(
@@ -181,6 +211,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
         copyColor();
         return;
       }
+      if (recordMode) return;
       if (event.key.toLowerCase() === "a") {
         event.preventDefault();
         if (selection) setAnnotating((current) => !current);
@@ -234,7 +265,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [annotating, bounds, cancel, commit, copyColor, frame, selection]);
+  }, [annotating, bounds, cancel, commit, copyColor, frame, recordMode, selection]);
 
   const point = (event: { clientX: number; clientY: number }): Point => ({
     x: Math.max(0, Math.min(bounds.width, event.clientX)),
@@ -447,28 +478,127 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
           onPointerDown={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
         >
-          {MODES.map((entry) => (
-            <button
-              key={entry.mode}
-              type="button"
-              onClick={() => selectMode(entry.mode)}
-              aria-pressed={mode === entry.mode}
-              aria-keyshortcuts={entry.key}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                mode === entry.mode
-                  ? "bg-accent text-accent-ink"
-                  : "text-muted hover:bg-raised hover:text-fg"
-              }`}
-            >
-              {entry.label}
-              <span className="ml-1.5 opacity-60">{entry.key}</span>
-            </button>
-          ))}
+          {recordMode ? (
+            <>
+              <span className="flex items-center gap-1.5 rounded-full bg-danger/15 px-2.5 py-1 text-[11px] font-semibold text-danger">
+                <Circle size={8} fill="currentColor" strokeWidth={0} aria-hidden />
+                Record
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setBusy(true);
+                  api.recordMonitor(monitorId).catch((reason: unknown) => {
+                    setBusy(false);
+                    setError(reason instanceof Error ? reason.message : String(reason));
+                  });
+                }}
+                disabled={busy}
+                aria-label="Record the whole display"
+                title="Record the whole display"
+                className="flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-40"
+              >
+                <Monitor size={12} />
+                Display
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBusy(true);
+                  api
+                    .openWindowPicker()
+                    .then(() => api.overlayCancel())
+                    .catch((reason: unknown) => {
+                      setBusy(false);
+                      setError(reason instanceof Error ? reason.message : String(reason));
+                    });
+                }}
+                disabled={busy}
+                aria-label="Record one window"
+                title="Record one window"
+                className="flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-40"
+              >
+                <AppWindow size={12} />
+                Window
+              </button>
+              {(["mp4", "gif"] as const).map((entry) => (
+                <button
+                  key={entry}
+                  type="button"
+                  onClick={() => setRecordFormat(entry)}
+                  disabled={busy}
+                  aria-pressed={recordFormat === entry}
+                  className={`rounded-full px-2 py-1 text-[11px] font-semibold uppercase transition-colors disabled:opacity-40 ${
+                    recordFormat === entry
+                      ? "bg-fg/15 text-fg"
+                      : "text-muted hover:bg-raised hover:text-fg"
+                  }`}
+                >
+                  {entry}
+                </button>
+              ))}
+              {recordFormat === "mp4" ? (
+                <button
+                  type="button"
+                  onClick={() => setRecordAudio((value) => !value)}
+                  disabled={busy}
+                  aria-pressed={recordAudio}
+                  aria-label={recordAudio ? "Mute system audio" : "Record system audio"}
+                  title={recordAudio ? "System audio on" : "System audio off"}
+                  className={`flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                    recordAudio
+                      ? "bg-ok/15 text-ok"
+                      : "text-muted hover:bg-raised hover:text-fg"
+                  }`}
+                >
+                  {recordAudio ? <Volume2 size={12} /> : <VolumeX size={12} />}
+                  Audio
+                </button>
+              ) : null}
+              {recordFormat === "mp4" ? (
+                <button
+                  type="button"
+                  onClick={() => setRecordCamera((value) => !value)}
+                  disabled={busy}
+                  aria-pressed={recordCamera}
+                  aria-label={recordCamera ? "Turn the camera bubble off" : "Show a camera bubble"}
+                  title={recordCamera ? "Camera bubble on" : "Camera bubble off"}
+                  className={`flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                    recordCamera
+                      ? "bg-ok/15 text-ok"
+                      : "text-muted hover:bg-raised hover:text-fg"
+                  }`}
+                >
+                  {recordCamera ? <Camera size={12} /> : <CameraOff size={12} />}
+                  Camera
+                </button>
+              ) : null}
+            </>
+          ) : (
+            MODES.map((entry) => (
+              <button
+                key={entry.mode}
+                type="button"
+                onClick={() => selectMode(entry.mode)}
+                aria-pressed={mode === entry.mode}
+                aria-keyshortcuts={entry.key}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  mode === entry.mode
+                    ? "bg-accent text-accent-ink"
+                    : "text-muted hover:bg-raised hover:text-fg"
+                }`}
+              >
+                {entry.label}
+                <span className="ml-1.5 opacity-60">{entry.key}</span>
+              </button>
+            ))
+          )}
           <span className="mx-1 h-4 w-px bg-line" />
           <button
             type="button"
             onClick={() => setAnnotating((current) => !current)}
-            disabled={busy || !selection}
+            disabled={busy || !selection || recordMode}
+            hidden={recordMode}
             aria-pressed={annotating}
             aria-keyshortcuts="A"
             title="Annotate the selection before capturing (A)"
@@ -491,27 +621,35 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
             aria-keyshortcuts="Enter"
             className="rounded-full bg-fg/10 px-2.5 py-1 text-[11px] font-medium text-fg transition-colors hover:bg-fg/15 disabled:opacity-40"
           >
-            {busy ? "Copying…" : "Capture ↵"}
+            {busy ? (recordMode ? "Starting…" : "Copying…") : recordMode ? "Record ↵" : "Capture ↵"}
           </button>
         </div>
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2">
         <span role="status" aria-live="polite" className="rounded-full border border-line/70 bg-surface/90 px-3 py-1 text-[11px] text-muted shadow-lg backdrop-blur">
-          {annotating
-            ? "Draw inside the selection · Enter captures · Esc hides (keeps) annotations"
-            : selection
-            ? "Enter capture · A annotate · C copy color · Esc cancel"
-            : mode === "window"
-              ? "Click a window · Esc cancel"
-              : "Drag to select · 1 region · 2 window · 3 monitor · Esc cancel"}
+          {recordMode
+            ? selection
+              ? "Enter starts recording · Esc cancels"
+              : "Drag the area to record · Esc cancels"
+            : annotating
+              ? "Draw inside the selection · Enter captures · Esc hides (keeps) annotations"
+              : selection
+                ? "Enter capture · A annotate · C copy color · Esc cancel"
+                : mode === "window"
+                  ? "Click a window · Esc cancel"
+                  : "Drag to select · 1 region · 2 window · 3 monitor · Esc cancel"}
         </span>
         <span className="text-[10.5px] text-muted/60">
-          {mode === "region"
-            ? "Snaps to window edges and centers"
-            : mode === "window"
-              ? "Whole window at its real size"
-              : "Entire display"}
+          {recordMode
+            ? recordFormat === "mp4"
+              ? "MP4 · hardware encoder · up to 5 minutes"
+              : "GIF · up to 10 seconds"
+            : mode === "region"
+              ? "Snaps to window edges and centers"
+              : mode === "window"
+                ? "Whole window at its real size"
+                : "Entire display"}
         </span>
       </div>
 

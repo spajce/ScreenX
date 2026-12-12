@@ -17,6 +17,7 @@ import {
   raiseNode,
   rotateNodes,
   scaleDocument,
+  scaleNodes,
   setCrop,
 } from "./doc";
 
@@ -127,13 +128,29 @@ describe("editor document helpers", () => {
     const first = buildNode("rect", { start: { x: 10, y: 10 }, end: { x: 30, y: 30 }, square: false }, doc, defaultStyle())!;
     const second = buildNode("rect", { start: { x: 90, y: 70 }, end: { x: 110, y: 90 }, square: false }, doc, defaultStyle())!;
     const current = rotateNodes({ ...doc, nodes: [first, second] }, [first.id, second.id], 90);
-    expect(current.nodes[0].box).toMatchObject({ x: 80, y: 0 });
-    expect(current.nodes[1].box).toMatchObject({ x: 20, y: 80 });
+    expect(current.nodes[0].box).toMatchObject({ x: 100, y: 0 });
+    expect(current.nodes[1].box).toMatchObject({ x: 40, y: 80 });
     expect(current.nodes[0].rotation).toBe(90);
     expect(current.nodes[1].rotation).toBe(90);
   });
 
-  it("leaves a single-node rotation to the transformer", () => {
+  it("scales a selection about the opposite corner", () => {
+    const first = buildNode("rect", { start: { x: 10, y: 10 }, end: { x: 30, y: 30 }, square: false }, doc, defaultStyle())!;
+    const second = buildNode("rect", { start: { x: 90, y: 70 }, end: { x: 110, y: 90 }, square: false }, doc, defaultStyle())!;
+    const current = scaleNodes({ ...doc, nodes: [first, second] }, [first.id, second.id], 2, 2, { x: 10, y: 10 });
+    expect(current.nodes[0].box).toMatchObject({ x: 10, y: 10, width: 40, height: 40 });
+    expect(current.nodes[1].box).toMatchObject({ x: 170, y: 130, width: 40, height: 40 });
+    expect(scaleNodes({ ...doc, nodes: [first, second] }, [first.id], 1, 1, { x: 0, y: 0 }).nodes[0]).toBe(first);
+  });
+
+  it("clamps scaled boxes to the minimum node size", () => {
+    const first = buildNode("rect", { start: { x: 10, y: 10 }, end: { x: 30, y: 30 }, square: false }, doc, defaultStyle())!;
+    const current = scaleNodes({ ...doc, nodes: [first] }, [first.id], 0.1, 0.1, { x: 10, y: 10 });
+    expect(current.nodes[0].box.width).toBe(16);
+    expect(current.nodes[0].box.height).toBe(16);
+  });
+
+    it("leaves a single-node rotation to the transformer", () => {
     const first = buildNode("rect", { start: { x: 10, y: 10 }, end: { x: 30, y: 30 }, square: false }, doc, defaultStyle())!;
     const current = { ...doc, nodes: [first] };
     expect(rotateNodes(current, [first.id], 45)).toBe(current);

@@ -22,6 +22,48 @@ Hard rules: no unbounded queues; drop policy is explicit (prefer duplicating the
 dropping audio); every stage is timestamp-driven, never wall-clock-driven; nothing encodes on the
 main or UI thread.
 
+## Current state (M3): MP4 (VideoToolbox) with a GIF option
+
+`src-tauri/src/record.rs` runs a pinray session on a `screenx-recorder` thread. It crops each frame
+in Rust (**the macOS ScreenCaptureKit backend ignores `crop_rect`** — verify with a probe before
+assuming otherwise) and then:
+
+- **MP4 (default):** scales to a longest edge of 1920, trims to even dimensions, and pipes raw RGBA
+  into FFmpeg (`mp4.rs`) with `h264_videotoolbox -allow_sw 1 -b:v 6M -pix_fmt yuv420p
+  -movflags +faststart`. Cap 300 s. FFmpeg is resolved from `SCREENX_FFMPEG`, the app cache's
+  `tools/ffmpeg/bin/ffmpeg`, or the bundle resource dir; missing encoder = actionable start error.
+- **GIF:** scales to 800 px and appends to `GifWriter` with per-frame `delay` equal to the measured
+  interval between frame starts. Cap 10 s.
+- **Audio (MP4):** pinray `AudioCapture::SystemMix` events are spooled to a temporary PCM sidecar
+  (`recorder_audio.rs`), head-padded/trimmed by at most 50 ms against the first video frame,
+  written as WAV, and muxed at the end with `-c:v copy -c:a aac -b:a 160k`. A failed audio path
+  keeps a valid silent video. Audio is on by default for MP4 and unavailable for GIF.
+
+Pacing: the loop duplicates the latest frame to hit the format cadence — 30 fps for MP4, 15 for GIF (`target = elapsed_ms * fps / 1000`),
+so a slow encode does not shorten the clip. Pause freezes encoded time; resume resets the interval.
+The HUD polls `recording_status` and shows elapsed time, frames, dimensions, the format, and an
+Audio badge when audio is being captured.
+Stop inserts a `kind: "video"` (MP4) or `kind: "gif"` row, shows a toast, and emits
+`capture://committed`; cancel deletes the partial file. Close overlays before starting — otherwise
+the recording captures them.
+
+Sources: the overlay's record bar starts a region, the whole display ("Display"), or a single
+window ("Window" opens `WindowPickerPage`, `windows_list` + `record_window`). Window recording
+grabs the window's own pixels with `screenx_capture::capture_window` (xcap) at the frame cadence,
+so the clip follows the window and excludes anything covering it; the pinray session still targets
+the display because ScreenCaptureKit only gives system audio alongside a video stream, and its
+video frames are ignored in window mode. Minimized windows and windows on another Space are not
+recordable; a window closing ends the clip. Do not describe window recording as an area capture —
+that was the old behavior.
+
+Trim: the viewer opens a `trim` window (`#trim=<id>`, `src/features/trim/TrimPage.tsx`); saving
+calls `recording_trim`, which reuses FFmpeg with `-ss/-to -c copy` (keyframe-aligned, no re-encode)
+and writes a `-trimmed.mp4` sibling plus a history row. Keep the copy-free rule: never re-encode a
+trim.
+
+Signed sidecar packaging and notarization are shipped. Do not describe minimized/other-Space
+window capture as supported.
+
 ## pinray specifics
 
 - Build with `CaptureSession::builder()`: `capture_source(region|window|monitor)`,

@@ -312,6 +312,34 @@ export function alignNodes(doc: EditorDocument, ids: string[], edge: AlignEdge):
 }
 
 /** Rotates the selection around its own center, moving boxes and adding to each rotation. */
+/** Scales the selected boxes about a fixed anchor point (group resize). */
+export function scaleNodes(
+  doc: EditorDocument,
+  ids: string[],
+  sx: number,
+  sy: number,
+  anchor: { x: number; y: number },
+): EditorDocument {
+  if (ids.length === 0 || (sx === 1 && sy === 1)) return doc;
+  const selected = new Set(ids);
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => {
+      if (!selected.has(node.id)) return node;
+      return {
+        ...node,
+        box: {
+          ...node.box,
+          x: Math.round(anchor.x + (node.box.x - anchor.x) * sx),
+          y: Math.round(anchor.y + (node.box.y - anchor.y) * sy),
+          width: Math.max(16, Math.round(node.box.width * sx)),
+          height: Math.max(16, Math.round(node.box.height * sy)),
+        },
+      };
+    }),
+  };
+}
+
 export function rotateNodes(doc: EditorDocument, ids: string[], deltaDegrees: number): EditorDocument {
   const selected = doc.nodes.filter((node) => ids.includes(node.id));
   const bounds = selectionBounds(selected);
@@ -325,18 +353,16 @@ export function rotateNodes(doc: EditorDocument, ids: string[], deltaDegrees: nu
     ...doc,
     nodes: doc.nodes.map((node) => {
       if (!ids.includes(node.id)) return node;
-      const nodeCenterX = node.box.x + node.box.width / 2;
-      const nodeCenterY = node.box.y + node.box.height / 2;
-      const offsetX = nodeCenterX - centerX;
-      const offsetY = nodeCenterY - centerY;
+      const offsetX = node.box.x - centerX;
+      const offsetY = node.box.y - centerY;
       const nextX = centerX + offsetX * cos - offsetY * sin;
       const nextY = centerY + offsetX * sin + offsetY * cos;
       return {
         ...node,
         box: {
           ...node.box,
-          x: Math.round(nextX - node.box.width / 2) + 0,
-          y: Math.round(nextY - node.box.height / 2) + 0,
+          x: Math.round(nextX) + 0,
+          y: Math.round(nextY) + 0,
         },
         rotation: ((node.rotation + deltaDegrees) % 360 + 360) % 360,
       };

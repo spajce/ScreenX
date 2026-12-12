@@ -8,8 +8,14 @@ import { TitleBar } from "./features/shell/TitleBar";
 import { StatusBar } from "./features/shell/StatusBar";
 import { HistoryPage } from "./features/history/HistoryPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { ToolsPage } from "./features/tools/ToolsPage";
 
 const SUBTITLE = "Screenshots and screen recording, without the friction.";
+
+function pageFromHash(): Page {
+  const hash = window.location.hash.replace(/^#\/?/, "").split("?")[0];
+  return hash === "tools" || hash === "settings" ? hash : "history";
+}
 
 function toPayload(reason: unknown): AppErrorPayload {
   if (reason && typeof reason === "object" && "message" in reason) {
@@ -24,11 +30,17 @@ function toPayload(reason: unknown): AppErrorPayload {
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>("history");
+  const [page, setPage] = useState<Page>(pageFromHash);
   const [monitors, setMonitors] = useState<MonitorInfo[] | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [banner, setBanner] = useState<AppErrorPayload | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
+
+  useEffect(() => {
+    const sync = () => setPage(pageFromHash());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -117,6 +129,8 @@ export default function App() {
         <main className="min-h-0 flex-1 overflow-hidden">
           {page === "history" ? (
             <HistoryPage refreshKey={historyVersion} />
+          ) : page === "tools" ? (
+            <ToolsPage />
           ) : (
             <SettingsPage appInfo={appInfo} />
           )}
@@ -127,13 +141,7 @@ export default function App() {
   );
 }
 
-function Banner({
-  banner,
-  onDismiss,
-}: {
-  banner: AppErrorPayload;
-  onDismiss: () => void;
-}) {
+function Banner({ banner, onDismiss }: { banner: AppErrorPayload; onDismiss: () => void }) {
   return (
     <div
       role="alert"

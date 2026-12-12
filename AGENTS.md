@@ -17,7 +17,7 @@ Working agreement for anyone (human or agent) changing this repository.
 | Node | 22 LTS | pinned in `.nvmrc` |
 | pnpm | 10 | via corepack; `packageManager` field is authoritative |
 | FFmpeg | 7.1.x | dev: platform build pinned to 7.x; release: LGPL sidecar |
-| OS build deps | macOS: Xcode CLT · Windows: MSVC 2022 + WebView2 · Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libpipewire-0.3-dev`, `clang`, `libtesseract-dev` | |
+| OS build deps | macOS: Xcode CLT · Windows: MSVC 2022 + WebView2 · Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libpipewire-0.3-dev`, `libxkbcommon-dev`, `libgbm-dev`, `clang`, `cmake` | |
 
 Bootstrap (fresh machine): `rustup` → `corepack enable && corepack prepare pnpm@10` → package manager for FFmpeg/Tesseract → platform Tauri prerequisites.
 

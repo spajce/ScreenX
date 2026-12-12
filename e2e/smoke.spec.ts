@@ -46,3 +46,13 @@ test("settings switches are operable from the keyboard", async ({ page }) => {
   await expect(toggle).toHaveAttribute("aria-checked", before === "true" ? "false" : "true");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });
+
+test("capture preview opens in-app and closes with Escape", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("[role='button'][aria-label*=' × ']").first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close preview" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});

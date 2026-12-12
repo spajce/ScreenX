@@ -1,3 +1,4 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import type { MouseEvent } from "react";
 import clsx from "clsx";
@@ -5,6 +6,7 @@ import {
   Camera,
   Check,
   Copy,
+  Eye,
   Film,
   FileText,
   Image as ImageIcon,
@@ -14,12 +16,19 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, AppError } from "../../lib/bridge";
-import { fileName, formatBytes, formatDimensions, formatDuration, relativeTime } from "../../lib/format";
+import {
+  fileName,
+  formatBytes,
+  formatDimensions,
+  formatDuration,
+  relativeTime,
+} from "../../lib/format";
 import { useDebounced } from "../../lib/hooks";
 import type { CaptureKind, CaptureSummary } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 import { Segmented } from "../../components/ui/Segmented";
 import { Kbd } from "../../components/ui/Kbd";
+import { CaptureViewer } from "./CaptureViewer";
 
 type KindFilter = CaptureKind | "all";
 
@@ -43,9 +52,18 @@ function Thumb({ item }: { item: CaptureSummary }) {
       )}
       aria-hidden
     >
-      <span className="text-subtle">
-        <KindIcon kind={item.kind} />
-      </span>
+      {item.thumbPath ? (
+        <img
+          src={convertFileSrc(item.thumbPath)}
+          alt=""
+          className="size-full object-cover"
+          draggable={false}
+        />
+      ) : (
+        <span className="text-subtle">
+          <KindIcon kind={item.kind} />
+        </span>
+      )}
       {item.durationMs != null ? (
         <span className="absolute right-1 bottom-1 rounded-[3px] bg-canvas/80 px-1 font-mono text-[9px] text-fg">
           {formatDuration(item.durationMs)}
@@ -58,12 +76,12 @@ function Thumb({ item }: { item: CaptureSummary }) {
 function Row({
   item,
   selected,
-  onSelect,
+  onPreview,
   onDeleted,
 }: {
   item: CaptureSummary;
   selected: boolean;
-  onSelect: () => void;
+  onPreview: () => void;
   onDeleted: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -107,14 +125,14 @@ function Row({
       tabIndex={0}
       aria-pressed={selected}
       aria-label={`${fileName(item.path)}, ${formatDimensions(item.width, item.height)}`}
-      onClick={onSelect}
+      onClick={onPreview}
       onDoubleClick={() => {
         if (item.kind === "image") void api.editorOpen(item.id).catch(() => undefined);
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onSelect();
+          onPreview();
         }
       }}
       className={clsx(
@@ -156,6 +174,18 @@ function Row({
               : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
           )}
         >
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(event) => {
+              event.stopPropagation();
+              onPreview();
+            }}
+            aria-label="Preview capture"
+            title="Preview"
+          >
+            <Eye className="size-3.5" />
+          </Button>
           {item.kind === "image" ? (
             <Button
               variant="ghost"
@@ -222,6 +252,8 @@ export function HistoryPage({
   const [items, setItems] = useState<CaptureSummary[] | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<CaptureSummary | null>(null);
+  const [changed, setChanged] = useState(0);
   const debounced = useDebounced(query, 120);
 
   async function load(kindValue: KindFilter, queryValue: string) {
@@ -230,9 +262,37 @@ export function HistoryPage({
       const list = await api.history({ query: queryValue, kind: kindValue });
       setItems(list);
     } catch (cause) {
-      setError(cause instanceof AppError ? cause : new AppError({ code: "UNKNOWN", message: String(cause) }));
+      setError(
+        cause instanceof AppError
+          ? cause
+          : new AppError({ code: "UNKNOWN", message: String(cause) }),
+      );
     }
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    const openFromHash = () => {
+      const previewId = new URLSearchParams(window.location.hash.slice(1)).get("preview");
+      if (!previewId) return;
+      api
+        .history({ query: "", limit: 200 })
+        .then((list) => {
+          const found = list.find((entry) => entry.id === previewId);
+          if (!cancelled && found) {
+            setSelected(found.id);
+            setViewer(found);
+          }
+        })
+        .catch(() => undefined);
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("hashchange", openFromHash);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -244,13 +304,17 @@ export function HistoryPage({
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
-          setError(cause instanceof AppError ? cause : new AppError({ code: "UNKNOWN", message: String(cause) }));
+          setError(
+            cause instanceof AppError
+              ? cause
+              : new AppError({ code: "UNKNOWN", message: String(cause) }),
+          );
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [debounced, kind, refreshKey]);
+  }, [debounced, kind, refreshKey, changed]);
 
   const totalBytes = (items ?? []).reduce((sum, item) => sum + item.bytes, 0);
 
@@ -277,7 +341,12 @@ export function HistoryPage({
               className="h-8 w-60 rounded-control border border-line bg-surface pl-8 pr-3 text-[12.5px] text-fg placeholder:text-subtle focus:border-line-strong focus:outline-none"
             />
           </label>
-          <Segmented label="Filter by kind" value={kind} options={KIND_OPTIONS} onChange={setKind} />
+          <Segmented
+            label="Filter by kind"
+            value={kind}
+            options={KIND_OPTIONS}
+            onChange={setKind}
+          />
         </div>
       </header>
 
@@ -310,12 +379,18 @@ export function HistoryPage({
             <div>
               <p className="text-[13px] font-medium">No captures yet</p>
               <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-subtle">
-                Press <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>3</Kbd> to grab a region, or capture a
-                window with <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>4</Kbd>.
+                Press <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>3</Kbd> to grab a region, or
+                capture a window with <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>4</Kbd>.
               </p>
             </div>
             {onOpenFolder ? (
-              <Button variant="secondary" size="sm" onClick={onOpenFolder} disabled title="Arrives in M0.1">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onOpenFolder}
+                disabled
+                title="Arrives in M0.1"
+              >
                 Open captures folder
               </Button>
             ) : null}
@@ -327,8 +402,14 @@ export function HistoryPage({
                 key={item.id}
                 item={item}
                 selected={selected === item.id}
-                onSelect={() => setSelected(selected === item.id ? null : item.id)}
-                onDeleted={() => void load(kind, debounced)}
+                onPreview={() => {
+                  setSelected(item.id);
+                  setViewer(item);
+                }}
+                onDeleted={() => {
+                  setViewer(null);
+                  void load(kind, debounced);
+                }}
               />
             ))}
           </div>
@@ -342,6 +423,18 @@ export function HistoryPage({
         </span>
         <span className="font-mono">{items?.length ? formatBytes(totalBytes) : "—"}</span>
       </footer>
+
+      {viewer ? (
+        <CaptureViewer
+          item={viewer}
+          onClose={() => setViewer(null)}
+          onChanged={() => setChanged((value) => value + 1)}
+          onOpenEditor={(id) => {
+            setViewer(null);
+            void api.editorOpen(id).catch(() => undefined);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

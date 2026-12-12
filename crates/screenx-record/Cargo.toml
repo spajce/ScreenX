@@ -7,6 +7,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+gif = "0.14"
+image = { version = "0.25", default-features = false, features = ["png"] }
+pinray = "0.2.9"
 screenx-core = { path = "../screenx-core" }
 serde.workspace = true
 

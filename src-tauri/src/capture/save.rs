@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use image::RgbaImage;
+
 use tauri::{AppHandle, Manager};
 
 use screenx_capture::RasterImage;
@@ -28,7 +30,7 @@ pub fn save_png(app: &AppHandle, settings: &Settings, image: &RasterImage) -> Re
     Ok(SavedFile { path, bytes })
 }
 
-fn destination(app: &AppHandle, settings: &Settings) -> Result<PathBuf> {
+pub(crate) fn destination(app: &AppHandle, settings: &Settings) -> Result<PathBuf> {
     let configured = settings.save_directory.trim();
     if !configured.is_empty() {
         return Ok(PathBuf::from(configured));
@@ -69,7 +71,7 @@ fn unique_path(directory: &Path) -> PathBuf {
     unique_path_with(directory, "png")
 }
 
-fn unique_path_with(directory: &Path, extension: &str) -> PathBuf {
+pub(crate) fn unique_path_with(directory: &Path, extension: &str) -> PathBuf {
     let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S");
     let base = format!("ScreenX {stamp}");
     let mut path = directory.join(format!("{base}.{extension}"));
@@ -79,6 +81,16 @@ fn unique_path_with(directory: &Path, extension: &str) -> PathBuf {
         counter += 1;
     }
     path
+}
+
+/// Write a max-edge thumbnail next to the history rows and return its path.
+pub fn save_thumb(dir: &Path, image: &RgbaImage, max_edge: u32) -> Option<String> {
+    std::fs::create_dir_all(dir).ok()?;
+    let id = screenx_store::CaptureId::new();
+    let path = dir.join(format!("{}.png", id.as_str()));
+    let thumb = screenx_capture::thumbnail(image, max_edge);
+    thumb.save(&path).ok()?;
+    Some(path.display().to_string())
 }
 
 #[cfg(test)]

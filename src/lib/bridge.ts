@@ -3,6 +3,7 @@ import { mockInvoke } from "./mock";
 import type {
   AppErrorPayload,
   AppInfo,
+  BackgroundCutout,
   CaptureStatus,
   CaptureSummary,
   CommitResult,
@@ -11,14 +12,24 @@ import type {
   ExportResult,
   ImportedImage,
   FramePayload,
+  GeneratedQr,
   HistoryQuery,
   MonitorInfo,
   OverlayMode,
   PinPayload,
+  PreviewAsset,
+  ExportedCopy,
+  OcrResult,
+  QrDetection,
+  TrimResult,
+  RecordingResult,
+  RecordingFormat,
+  RecordingStatus,
   Rect,
   Settings,
   ToastPayload,
   WindowPayload,
+  WindowSummary,
 } from "./types";
 
 export class AppError extends Error {
@@ -115,6 +126,18 @@ export const api = {
       : mapped;
   },
   deleteCapture: (id: string) => call<void>("history_delete", { id }),
+  previewAsset: (id: string) => call<PreviewAsset>("preview_asset", { id }),
+  trimOpen: (id: string) => call<void>("trim_open", { id }),
+  trimClose: () => call<void>("trim_close"),
+  recordingTrim: (request: { id: string; startMs: number; endMs: number }) =>
+    call<TrimResult>("recording_trim", { request }),
+  qrScan: (captureId: string) => call<QrDetection | null>("qr_scan", { captureId }),
+  ocrScan: (captureId: string) => call<OcrResult>("ocr_scan", { captureId }),
+  exportCopy: (captureId: string, format: "png" | "jpeg" | "webp", maxEdge?: number) =>
+    call<ExportedCopy>("export_copy", { captureId, format, maxEdge: maxEdge ?? null }),
+  removeBackground: (captureId: string) =>
+    call<BackgroundCutout>("remove_background", { captureId }),
+  qrGenerate: (text: string, size?: number) => call<GeneratedQr>("qr_generate", { text, size }),
   getSettings: () => call<Settings>("settings_get"),
   setSettings: (settings: Settings) => call<Settings>("settings_set", { settings }),
 
@@ -127,13 +150,34 @@ export const api = {
     intent: "editor" | "pin" | null = null,
     document: string | null = null,
     overlayPng: string | null = null,
+    format: RecordingFormat | null = null,
+    audio: boolean | null = null,
+    camera: boolean | null = null,
   ) =>
-    call<CommitResult>("overlay_commit", { monitorId, rect, intent, document, overlayPng }),
+    call<CommitResult>("overlay_commit", {
+      monitorId,
+      rect,
+      intent,
+      document,
+      overlayPng,
+      format,
+      audio,
+      camera,
+    }),
   overlayCancel: () => call<void>("overlay_cancel"),
   overlayColor: (monitorId: number, x: number, y: number) =>
     call<string>("overlay_color", { monitorId, x, y }),
   copyColor: (hex: string) => call<void>("overlay_copy_color", { hex }),
   toastPayload: () => call<ToastPayload | null>("toast_payload"),
+  recorderStatus: () => call<RecordingStatus>("recording_status"),
+  recordMonitor: (monitorId?: number) => call<RecordingStatus>("record_monitor", { monitorId }),
+  windowsList: () => call<WindowSummary[]>("windows_list"),
+  recordWindow: (windowId: number) => call<RecordingStatus>("record_window", { windowId }),
+  openWindowPicker: () => call<void>("windows_picker_open"),
+  closeWindowPicker: () => call<void>("windows_picker_close"),
+  recorderPause: (paused: boolean) => call<RecordingStatus>("recording_pause", { paused }),
+  recorderStop: () => call<RecordingResult>("recording_stop"),
+  recorderCancel: () => call<void>("recording_cancel"),
   captureStatus: () => call<CaptureStatus>("capture_status"),
 
   editorOpen: (captureId: string) => call<void>("editor_open", { captureId }),

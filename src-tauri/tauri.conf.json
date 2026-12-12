@@ -25,10 +25,13 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob:; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
       "assetProtocol": {
         "enable": true,
-        "scope": ["$CACHE/**"]
+        "scope": [
+          "$CACHE/**",
+          "$APPDATA/thumbs/**"
+        ]
       }
     }
   },
@@ -37,7 +40,7 @@
     "targets": "all",
     "category": "Utility",
     "shortDescription": "Screenshots and screen recording, without the friction.",
-    "longDescription": "Capture a region, mark it up, and share it — PNG, video, or GIF, with local-only history.",
+    "longDescription": "Capture a region, mark it up, and share it \u2014 PNG, video, or GIF, with local-only history.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

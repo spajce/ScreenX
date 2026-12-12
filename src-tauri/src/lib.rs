@@ -1,10 +1,16 @@
+mod camera;
 mod capture;
 mod commands;
 mod editor;
 mod error;
+mod mp4;
 mod pin;
+mod record;
+mod recorder_audio;
 mod settings;
 mod state;
+mod tools;
+mod trim;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -35,9 +41,24 @@ fn show_main(app: &AppHandle) {
 
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let capture = MenuItem::with_id(app, "capture", "Capture region…", true, None::<&str>)?;
+    let record = MenuItem::with_id(app, "record", "Record region…", true, None::<&str>)?;
+    let record_monitor =
+        MenuItem::with_id(app, "record-monitor", "Record monitor…", true, None::<&str>)?;
+    let record_window =
+        MenuItem::with_id(app, "record-window", "Record window…", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open ScreenX", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit ScreenX", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&capture, &open, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &capture,
+            &record,
+            &record_monitor,
+            &record_window,
+            &open,
+            &quit,
+        ],
+    )?;
 
     let mut builder = TrayIconBuilder::with_id("screenx")
         .menu(&menu)
@@ -50,6 +71,20 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     builder
         .on_menu_event(|app, event| match event.id().as_ref() {
             "capture" => capture::begin(app.clone(), OverlayMode::Region),
+            "record" => capture::begin(app.clone(), OverlayMode::Record),
+            "record-monitor" => {
+                let handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = record::record_monitor(handle, None).await {
+                        tracing::warn!(%error, "record monitor failed");
+                    }
+                });
+            }
+            "record-window" => {
+                if let Err(error) = record::open_window_picker(app) {
+                    tracing::warn!(%error, "window picker failed");
+                }
+            }
             "open" => show_main(app),
             "quit" => app.exit(0),
             _ => {}
@@ -63,24 +98,33 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 /// reported to the UI instead of crashing or silently doing nothing.
 fn setup_hotkeys(app: &AppHandle) -> tauri::Result<()> {
     let settings = app.state::<AppState>().settings.get();
-    let accelerator = settings.capture_hotkey.clone();
     let handle = app.clone();
+    let bindings = [
+        (settings.capture_hotkey.clone(), OverlayMode::Region),
+        (settings.record_hotkey.clone(), OverlayMode::Record),
+    ];
 
-    let registered =
-        app.global_shortcut()
-            .on_shortcut(accelerator.as_str(), move |_app, _shortcut, event| {
+    for (accelerator, mode) in bindings {
+        let handle = handle.clone();
+        let registered = app.global_shortcut().on_shortcut(
+            accelerator.as_str(),
+            move |_app, _shortcut, event| {
                 if event.state == ShortcutState::Pressed {
-                    capture::begin(handle.clone(), OverlayMode::Region);
+                    capture::begin(handle.clone(), mode);
                 }
-            });
+            },
+        );
 
-    match registered {
-        Ok(()) => tracing::info!(hotkey = %accelerator, "capture hotkey registered"),
-        Err(error) => {
-            tracing::warn!(%error, hotkey = %accelerator, "capture hotkey registration failed");
-            app.state::<AppState>().capture.set_hotkey_error(format!(
-                "{accelerator} is already used by another app. Pick a different shortcut in Settings."
-            ));
+        match registered {
+            Ok(()) => {
+                tracing::info!(hotkey = %accelerator, mode = mode.as_str(), "hotkey registered")
+            }
+            Err(error) => {
+                tracing::warn!(%error, hotkey = %accelerator, "hotkey registration failed");
+                app.state::<AppState>().capture.set_hotkey_error(format!(
+                    "{accelerator} is already used by another app. Pick a different shortcut in Settings."
+                ));
+            }
         }
     }
     Ok(())
@@ -90,6 +134,209 @@ fn setup_hotkeys(app: &AppHandle) -> tauri::Result<()> {
 /// can be exercised without a human pressing the shortcut.
 #[cfg(any(debug_assertions, feature = "dev-hooks"))]
 fn maybe_start_capture(app: &AppHandle) {
+    if std::env::var_os("SCREENX_RECORD_ON_START").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            capture::begin(handle, OverlayMode::Record);
+        });
+    }
+    if std::env::var_os("SCREENX_TRIM_ON_START").is_some()
+        || std::env::var_os("SCREENX_TRIM_AUTO").is_some()
+    {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let state = handle.state::<AppState>();
+            let Some(row) = state.history.list("", 200).ok().and_then(|rows| {
+                rows.into_iter()
+                    .find(|row| row.kind == screenx_store::CaptureKind::Video)
+            }) else {
+                tracing::warn!("trim hook: no video row");
+                return;
+            };
+            if std::env::var_os("SCREENX_TRIM_ON_START").is_some()
+                && let Err(error) =
+                    crate::trim::trim_open(handle.clone(), handle.state(), row.id.clone())
+            {
+                tracing::warn!(%error, "trim hook: could not open trim window");
+            }
+            if std::env::var_os("SCREENX_TRIM_AUTO").is_some() {
+                let request = crate::trim::TrimRequest {
+                    id: row.id.clone(),
+                    start_ms: 500,
+                    end_ms: 3000,
+                };
+                match crate::trim::trim(&handle, &request) {
+                    Ok((path, bytes, duration)) => {
+                        tracing::info!(path = %path.display(), bytes, duration, "trim hook finished")
+                    }
+                    Err(error) => tracing::warn!(%error, "trim hook failed"),
+                }
+            }
+        });
+    }
+    if std::env::var_os("SCREENX_RECORD_MONITOR").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            match tauri::async_runtime::block_on(record::record_monitor(handle.clone(), None)) {
+                Ok(status) => tracing::info!(
+                    width = status.width,
+                    height = status.height,
+                    "monitor recording started"
+                ),
+                Err(error) => {
+                    tracing::warn!(%error, "monitor recording failed");
+                    return;
+                }
+            }
+            let secs = std::env::var("SCREENX_RECORD_SECS")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(3);
+            std::thread::sleep(std::time::Duration::from_secs(secs.max(1)));
+            match tauri::async_runtime::block_on(record::recording_stop(handle.clone())) {
+                Ok(result) => tracing::info!(path = %result.path, "monitor recording stopped"),
+                Err(error) => tracing::warn!(%error, "monitor recording stop failed"),
+            }
+        });
+    }
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if std::env::var_os("SCREENX_OCR_DEMO").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            tools::dev_ocr(&handle);
+        });
+    }
+
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if std::env::var_os("SCREENX_EXPORT_DEMO").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            tools::dev_export(&handle);
+        });
+    }
+
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if std::env::var_os("SCREENX_OPEN_TOOLS").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.eval("window.location.hash = 'tools'");
+            }
+        });
+    }
+
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if std::env::var_os("SCREENX_QR_DEMO").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            tools::dev_roundtrip(&handle);
+        });
+    }
+
+    #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+    if let Some(value) = std::env::var_os("SCREENX_RECORD_WINDOW") {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let windows = match screenx_capture::list_windows(std::process::id()) {
+                Ok(windows) => windows,
+                Err(error) => {
+                    tracing::warn!(%error, "window hook list failed");
+                    return;
+                }
+            };
+            let wanted = value.to_str().and_then(|id| id.parse::<u32>().ok());
+            let candidate = windows
+                .iter()
+                .find(|window| wanted.is_some_and(|id| id == window.id))
+                .or_else(|| {
+                    windows
+                        .iter()
+                        .find(|window| window.app_name == "Terminal" && window.width >= 200)
+                })
+                .or_else(|| {
+                    windows
+                        .iter()
+                        .find(|window| !window.title.is_empty() && window.width >= 200)
+                });
+            let Some(window) = candidate else {
+                tracing::warn!("window hook found no target window");
+                return;
+            };
+            let window_id = window.id;
+            match tauri::async_runtime::block_on(record::record_window(handle.clone(), window_id)) {
+                Ok(status) => tracing::info!(
+                    window_id,
+                    width = status.width,
+                    height = status.height,
+                    "window recording started"
+                ),
+                Err(error) => {
+                    tracing::warn!(%error, window_id, "window recording failed");
+                    return;
+                }
+            }
+            let secs = std::env::var("SCREENX_RECORD_SECS")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(3);
+            std::thread::sleep(std::time::Duration::from_secs(secs.max(1)));
+            match tauri::async_runtime::block_on(record::recording_stop(handle.clone())) {
+                Ok(result) => tracing::info!(path = %result.path, "window recording stopped"),
+                Err(error) => tracing::warn!(%error, "window recording stop failed"),
+            }
+        });
+    }
+    if std::env::var_os("SCREENX_WINDOW_PICKER").is_some() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            if let Err(error) = record::open_window_picker(&handle) {
+                tracing::warn!(%error, "window picker hook failed");
+            }
+        });
+    }
+    let record_window = std::env::var("SCREENX_RECORD_WINDOW")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok());
+    if let Some(window_id) = record_window {
+        {
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                match tauri::async_runtime::block_on(record::record_window(
+                    handle.clone(),
+                    window_id,
+                )) {
+                    Ok(status) => tracing::info!(
+                        width = status.width,
+                        height = status.height,
+                        "window recording started"
+                    ),
+                    Err(error) => {
+                        tracing::warn!(%error, "window recording failed");
+                        return;
+                    }
+                }
+                let secs = std::env::var("SCREENX_RECORD_SECS")
+                    .ok()
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .unwrap_or(3);
+                std::thread::sleep(std::time::Duration::from_secs(secs.max(1)));
+                match tauri::async_runtime::block_on(record::recording_stop(handle.clone())) {
+                    Ok(result) => tracing::info!(path = %result.path, "window recording stopped"),
+                    Err(error) => tracing::warn!(%error, "window recording stop failed"),
+                }
+            });
+        }
+    }
     if std::env::var_os("SCREENX_CAPTURE_ON_START").is_none() {
         return;
     }
@@ -141,7 +388,8 @@ pub fn run() {
                     let state = app.state::<AppState>();
                     if let Ok(rows) = state.history.list("", 20)
                         && let Some(row) = rows.iter().find(|row| {
-                            std::path::Path::new(&row.file_path).is_file()
+                            row.kind == screenx_store::CaptureKind::Image
+                                && std::path::Path::new(&row.file_path).is_file()
                                 && !row.file_path.contains("-annotated")
                         })
                     {
@@ -175,6 +423,90 @@ pub fn run() {
                         }
                     }
                 }
+                if std::env::var_os("SCREENX_VIEWER_OCR").is_some() {
+                    let state = app.state::<AppState>();
+                    if let Ok(rows) = state.history.list("", 50)
+                        && let Some(row) = rows
+                            .iter()
+                            .find(|row| {
+                                row.kind == screenx_store::CaptureKind::Image
+                                    && std::path::Path::new(&row.file_path).is_file()
+                            })
+                    {
+                        let id = row.id.clone();
+                        let handle = app.handle().clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(1000));
+                            if let Some(window) = handle.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                                let _ = window.eval(format!("window.location.hash = 'preview={id}';"));
+                                std::thread::sleep(std::time::Duration::from_millis(1200));
+                                let click = "document.querySelector('button[aria-label=\"Read text\"]')?.click()";
+                                let _ = window.eval(click);
+                            }
+                            tracing::info!(capture = %id, "viewer OCR dev hook opened");
+                        });
+                    }
+                }
+                if std::env::var_os("SCREENX_VIEWER_CUTOUT").is_some() {
+                    let state = app.state::<AppState>();
+                    if let Ok(rows) = state.history.list("", 50)
+                        && let Some(row) = rows
+                            .iter()
+                            .find(|row| {
+                                row.kind == screenx_store::CaptureKind::Image
+                                    && std::path::Path::new(&row.file_path).is_file()
+                            })
+                    {
+                        let id = row.id.clone();
+                        let handle = app.handle().clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(1000));
+                            if let Some(window) = handle.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                                let _ = window.eval(format!("window.location.hash = 'preview={id}';"));
+                                std::thread::sleep(std::time::Duration::from_millis(1500));
+                                let click = "document.querySelector('button[aria-label=\"Remove background\"]')?.click()";
+                                let _ = window.eval(click);
+                            }
+                            tracing::info!(capture = %id, "viewer cutout dev hook opened");
+                        });
+                    }
+                }
+                if std::env::var_os("SCREENX_PREVIEW_ON_START").is_some() {
+                    let state = app.state::<AppState>();
+                    let images_only = std::env::var_os("SCREENX_PREVIEW_KIND")
+                        .is_some_and(|value| value == "image");
+                    let index: usize = std::env::var("SCREENX_PREVIEW_INDEX")
+                        .ok()
+                        .and_then(|value| value.parse().ok())
+                        .unwrap_or(0);
+                    if let Ok(rows) = state.history.list("", 50)
+                        && let Some(row) = rows
+                            .iter()
+                            .filter(|row| {
+                                std::path::Path::new(&row.file_path).is_file()
+                                    && (!images_only
+                                        || row.kind == screenx_store::CaptureKind::Image)
+                            })
+                            .nth(index)
+                    {
+                        let id = row.id.clone();
+                        let handle = app.handle().clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(1200));
+                            if let Some(window) = handle.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                                let script = format!("window.location.hash = 'preview={id}';");
+                                let _ = window.eval(&script);
+                            }
+                            tracing::info!(capture = %id, "preview dev hook opened");
+                        });
+                    }
+                }
             }
             Ok(())
         })
@@ -200,9 +532,20 @@ pub fn run() {
             commands::monitors_list,
             commands::history_list,
             commands::history_delete,
+            commands::preview_asset,
+            tools::remove_background,
             commands::settings_get,
             commands::settings_set,
             capture::begin_capture,
+            record::recording_status,
+            record::record_monitor,
+            record::record_window,
+            record::windows_list,
+            record::windows_picker_open,
+            record::windows_picker_close,
+            record::recording_pause,
+            record::recording_stop,
+            record::recording_cancel,
             capture::overlay_frame,
             capture::overlay_windows,
             capture::overlay_commit,
@@ -223,17 +566,26 @@ pub fn run() {
             pin::pin_close,
             pin::pin_zoom,
             pin::pin_copy,
+            tools::export_copy,
+        tools::ocr_scan,
+            tools::qr_generate,
+            tools::qr_scan,
+            trim::trim_open,
+            trim::trim_close,
+            trim::recording_trim,
         ])
         .build(context)
         .expect("failed to build ScreenX")
-        .run(|app, event| {
-            if matches!(event, tauri::RunEvent::Reopen { .. }) {
-                show_main(app);
+        .run(|_app, _event| {
+            // Clicking the dock icon is a macOS-only reopen event; Windows and Linux
+            // reopen through the taskbar or launcher entry the OS already provides.
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                show_main(_app);
             }
         });
 }
 
-#[cfg(any(debug_assertions, feature = "dev-hooks"))]
 #[cfg(any(debug_assertions, feature = "dev-hooks"))]
 fn stage_demo_image(app: &tauri::AppHandle, source: &str) -> Option<String> {
     let image = image::open(source).ok()?.to_rgba8();

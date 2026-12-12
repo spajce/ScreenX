@@ -25,6 +25,8 @@ pub struct AppState {
     pub settings: SettingsStore,
     pub history: HistoryStore,
     pub capture: CaptureRuntime,
+    pub ocr: std::sync::Mutex<Option<screenx_vision::OcrRuntime>>,
+    pub recording: crate::record::RecordingRuntime,
 }
 
 impl AppState {
@@ -70,6 +72,8 @@ impl AppState {
             settings,
             history,
             capture: CaptureRuntime::default(),
+            ocr: std::sync::Mutex::new(None),
+            recording: crate::record::RecordingRuntime::default(),
         })
     }
 }

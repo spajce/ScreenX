@@ -1,10 +1,11 @@
 import clsx from "clsx";
-import { History, Settings as SettingsIcon } from "lucide-react";
+import { History, Settings as SettingsIcon, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Page } from "../../lib/types";
 
 const NAV: ReadonlyArray<{ id: Page; label: string; icon: LucideIcon }> = [
   { id: "history", label: "History", icon: History },
+  { id: "tools", label: "Tools", icon: Wrench },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 

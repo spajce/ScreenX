@@ -8,8 +8,9 @@ mod clipboard;
 mod overlay;
 
 pub(crate) use clipboard::copy_image;
+pub(crate) use overlay::close;
 pub(crate) use overlay::show_toast;
-mod save;
+pub(crate) mod save;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,7 +18,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State};
 
 use screenx_annotate::{CanvasImage, Document, ExportFormat, export_image};
 use screenx_capture::{MonitorInfo, RasterImage, capture_frames, list_windows};
@@ -38,22 +39,24 @@ pub enum OverlayMode {
     Monitor,
     Fullscreen,
     Last,
+    Record,
 }
 
 impl OverlayMode {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Region => "region",
             Self::Window => "window",
             Self::Monitor => "monitor",
             Self::Fullscreen => "fullscreen",
             Self::Last => "last",
+            Self::Record => "record",
         }
     }
 
     fn store_mode(self) -> CaptureMode {
         match self {
-            Self::Region | Self::Last => CaptureMode::Region,
+            Self::Region | Self::Last | Self::Record => CaptureMode::Region,
             Self::Window => CaptureMode::Window,
             Self::Monitor => CaptureMode::Monitor,
             Self::Fullscreen => CaptureMode::Fullscreen,
@@ -260,6 +263,79 @@ pub fn begin(app: AppHandle, mode: OverlayMode) {
             tracing::warn!(code = error.code(), message = %error, "capture failed");
             report_error(&app, error);
         }
+        #[cfg(any(debug_assertions, feature = "dev-hooks"))]
+        if mode == OverlayMode::Record && std::env::var_os("SCREENX_RECORD_AUTO").is_some() {
+            auto_record(&app);
+        }
+    });
+}
+
+/// Dev-only: commit a fixed recording region after the overlay opens, stop it
+/// after a few seconds, and log the result.
+#[cfg(any(debug_assertions, feature = "dev-hooks"))]
+fn auto_record(app: &AppHandle) {
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        let state = handle.state::<AppState>();
+        let Some(session) = state.capture.take() else {
+            tracing::warn!("auto record: no capture session");
+            return;
+        };
+        overlay::close(&handle);
+        let monitor = session
+            .frames
+            .first()
+            .map(|frame| frame.monitor.clone())
+            .or_else(|| {
+                screenx_capture::list_monitors()
+                    .ok()
+                    .and_then(|list| list.into_iter().next())
+            });
+        let _ = std::fs::remove_dir_all(&session.directory);
+        let Some(monitor) = monitor else {
+            tracing::warn!("auto record: no monitor");
+            return;
+        };
+        let rect = screenx_core::Rect {
+            x: 240,
+            y: 240,
+            width: 1000,
+            height: 640,
+        };
+        let start_app = handle.clone();
+        let recording_format = match std::env::var("SCREENX_RECORD_FORMAT").as_deref() {
+            Ok("gif") => screenx_record::RecordingFormat::Gif,
+            _ => screenx_record::RecordingFormat::Mp4,
+        };
+        let _ = handle.run_on_main_thread(move || {
+            if let Err(error) = crate::record::start(
+                start_app,
+                monitor,
+                rect,
+                recording_format,
+                std::env::var("SCREENX_RECORD_AUDIO").as_deref() != Ok("0"),
+                std::env::var("SCREENX_RECORD_CAMERA").as_deref() == Ok("1"),
+                screenx_store::CaptureMode::Region,
+                None,
+            ) {
+                tracing::warn!(%error, "auto record start failed");
+            }
+        });
+        let seconds = std::env::var("SCREENX_RECORD_SECS")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .unwrap_or(4.2);
+        std::thread::sleep(std::time::Duration::from_secs_f64(seconds.max(1.0)));
+        match crate::record::recording_stop_blocking(&handle) {
+            Ok(result) => tracing::info!(
+                path = %result.path,
+                frames = result.frames,
+                bytes = result.bytes,
+                "auto record finished"
+            ),
+            Err(error) => tracing::warn!(%error, "auto record stop failed"),
+        }
     });
 }
 
@@ -465,7 +541,7 @@ fn finish(
     let width = image.width;
     let height = image.height;
     let settings = state.settings.get();
-    let (saved, clipboard_image, annotation_json) = match annotations {
+    let (saved, clipboard_image, annotation_json, thumb_source) = match annotations {
         Some((json, overlay_png)) => {
             let document = Document::from_json(&json)?;
             let overlay = match overlay_png.filter(|raw| !raw.is_empty()) {
@@ -480,12 +556,21 @@ fn finish(
                     ScreenxError::InvalidInput(format!("decode annotated capture: {error}"))
                 })?
                 .to_rgba8();
+            let thumb = decoded.clone();
             let clipboard =
                 RasterImage::new(decoded.width(), decoded.height(), decoded.into_raw())?;
-            (saved, clipboard, Some(json))
+            (saved, clipboard, Some(json), thumb)
         }
-        None => (save::save_png(app, &settings, &image)?, image, None),
+        None => {
+            let saved = save::save_png(app, &settings, &image)?;
+            let thumb = image::RgbaImage::from_raw(image.width, image.height, image.rgba.clone())
+                .ok_or_else(|| {
+                ScreenxError::InvalidInput("capture bytes are misaligned".into())
+            })?;
+            (saved, image, None, thumb)
+        }
     };
+    let thumb_path = save::save_thumb(&state.paths.thumbs_dir, &thumb_source, 320);
     let summary = state.history.insert(&NewCapture {
         kind: CaptureKind::Image,
         mode: mode.store_mode(),
@@ -493,7 +578,7 @@ fn finish(
         height,
         format: "png".into(),
         file_path: saved.path.display().to_string(),
-        thumb_path: None,
+        thumb_path,
         app_name: None,
         monitor: Some(frame.monitor.name.clone()),
         bytes: saved.bytes,
@@ -667,6 +752,7 @@ pub enum CaptureIntent {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn overlay_commit(
     app: AppHandle,
     monitor_id: u32,
@@ -674,6 +760,9 @@ pub async fn overlay_commit(
     intent: Option<CaptureIntent>,
     document: Option<String>,
     overlay_png: Option<String>,
+    format: Option<String>,
+    audio: Option<bool>,
+    camera: Option<bool>,
 ) -> Result<CommitResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         overlay::close(&app);
@@ -694,18 +783,60 @@ pub async fn overlay_commit(
             ..
         } = session;
 
+        let recording_format = match format.as_deref() {
+            Some("gif") => screenx_record::RecordingFormat::Gif,
+            _ => screenx_record::RecordingFormat::Mp4,
+        };
         let annotations = document
             .filter(|json| !json.trim().is_empty())
             .map(|json| (json, overlay_png));
+        let selection: Rect = rect.into();
         let result = match frames
             .into_iter()
             .find(|frame| frame.monitor.id == monitor_id)
         {
+            Some(frame) if mode == OverlayMode::Record => {
+                let monitor = frame.monitor.clone();
+                let start_app = app.clone();
+                let started = app.run_on_main_thread(move || {
+                    if let Err(error) = crate::record::start(
+                        start_app.clone(),
+                        monitor,
+                        selection,
+                        recording_format,
+                        audio.unwrap_or(true),
+                        camera.unwrap_or(false),
+                        screenx_store::CaptureMode::Region,
+                        None,
+                    ) {
+                        tracing::warn!(%error, "could not start recording");
+                        let _ = start_app.emit_to(
+                            EventTarget::labeled("main"),
+                            "capture://error",
+                            error.to_string(),
+                        );
+                    }
+                });
+                if let Err(error) = started {
+                    Err(ScreenxError::Other(format!(
+                        "start recording window: {error}"
+                    )))
+                } else {
+                    Ok(CommitResult {
+                        id: String::new(),
+                        file_path: String::new(),
+                        width: selection.width,
+                        height: selection.height,
+                        bytes: 0,
+                        copied: false,
+                    })
+                }
+            }
             Some(frame) => finish(
                 &app,
                 &state,
                 frame,
-                rect.into(),
+                selection,
                 mode,
                 &directory,
                 annotations,

@@ -201,20 +201,12 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
               <Kbd>3</Kbd>
             </span>
           </Row>
-          <Row label="Window" hint="Click a window to grab it.">
+          <Row label="Record a region" hint="Saves a GIF, up to 10 seconds.">
             <span className="flex items-center gap-1">
               <Kbd>⌃</Kbd>
               <Kbd>⌥</Kbd>
               <Kbd>⌘</Kbd>
               <Kbd>4</Kbd>
-            </span>
-          </Row>
-          <Row label="Record" hint="Opens the recorder HUD, not an overlay.">
-            <span className="flex items-center gap-1">
-              <Kbd>⌃</Kbd>
-              <Kbd>⌥</Kbd>
-              <Kbd>⌘</Kbd>
-              <Kbd>5</Kbd>
             </span>
           </Row>
         </Section>

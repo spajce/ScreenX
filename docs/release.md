@@ -30,8 +30,18 @@ pnpm tauri build --target universal-apple-darwin   # macOS universal
 | Windows | NSIS `.exe`, MSI; x86_64 |
 | Linux | `.deb`, `.rpm`, AppImage; x86_64 |
 
-FFmpeg ships as an LGPL sidecar (PLAN.md §11) from M3 onward; verify `licenses/ffmpeg/` exists in
-the bundle before shipping.
+FFmpeg ships as an LGPL sidecar (PLAN.md §11) staged into `Contents/Resources/ffmpeg/` by
+`scripts/bundle-ffmpeg.sh`, which `tauri build` runs from `beforeBuildCommand`; verify `ffmpeg`,
+`COPYING.LGPLv2.1`, and `NOTICE.txt` exist in the bundle before shipping (the staged directory is
+gitignored, so a clean checkout must build FFmpeg first). The app resolves the executable from
+`SCREENX_FFMPEG`, then the app-cache tools path, then the bundle. The build must include the platform hardware encoder and the native
+`aac` encoder used to mux the system-audio WAV; both are LGPL-compatible in our configuration
+(`--disable-gpl --disable-nonfree`). On macOS, sign the sidecar with the same Developer ID and
+hardened runtime, and keep `com.apple.security.device.audio-input` off (we capture system audio
+through ScreenCaptureKit, not the microphone). The camera bubble also runs inside that child, so
+macOS attributes the camera TCC prompt to FFmpeg, not to ScreenX; deny it and recordings continue
+without a bubble. Include `--enable-avdevice --enable-indev=avfoundation` in the build or the
+camera option fails at runtime.
 
 ## Signing
 
@@ -41,6 +51,36 @@ the bundle before shipping.
 - Linux: sign packages/repo metadata; publish checksums.
 
 Secrets live only in CI; never in the repository or the app.
+
+### macOS signing and notarization
+
+One-time setup on a machine that will sign:
+
+```bash
+# Developer ID Application certificate must be installed in the login keychain.
+security find-identity -v -p codesigning
+
+# Store notarization credentials in the keychain (app-specific password).
+xcrun notarytool store-credentials screenx-notary \
+  --apple-id "you@example.com" --team-id 6TYBPXL347 --password "<app-specific-password>"
+```
+
+Sign, notarize, and staple a build:
+
+```bash
+pnpm tauri build --bundles app
+APPLE_SIGNING_IDENTITY="Developer ID Application: <Name> (6TYBPXL347)" \
+NOTARY_PROFILE=screenx-notary \
+./scripts/sign-and-notarize.sh
+```
+
+The script signs the bundled FFmpeg first, then the app with hardened runtime and a secure
+timestamp, verifies the sealed bundle, builds and signs the DMG, notarizes both the zipped app and
+the DMG, staples each ticket, and finishes with `spctl` and `stapler validate`. It aborts on the
+first failure, so a nonzero exit means nothing was shipped.
+
+Notarization is asynchronous; `notarytool submit --wait` can take minutes. A rejection is reported
+with a submission id; fetch the reasons with `xcrun notarytool log <id> --keychain-profile screenx-notary`.
 
 ## Checklist
 

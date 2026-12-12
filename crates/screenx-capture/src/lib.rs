@@ -11,9 +11,13 @@
 mod frame;
 mod grab;
 mod monitor;
+mod transform;
 mod window;
 
 pub use frame::{MonitorFrame, capture_frames};
 pub use grab::{RasterImage, capture_monitor};
 pub use monitor::{MonitorInfo, list_monitors};
-pub use window::{WindowInfo, list_windows};
+pub use transform::{
+    OutputFormat, encode as encode_image, fit_to_edge, load as load_image, thumbnail,
+};
+pub use window::{WindowInfo, capture_window, list_windows};

@@ -6,7 +6,6 @@
 //! lightweight trimmer makes; the UI says so next to the Save button.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, EventTarget, Manager};
@@ -68,12 +67,7 @@ pub fn trim(app: &AppHandle, request: &TrimRequest) -> CoreResult<(PathBuf, u64,
     if !source.is_file() {
         return Err(ScreenxError::NotFound);
     }
-    let ffmpeg = locate_ffmpeg(app).ok_or_else(|| {
-        ScreenxError::Other(
-            "The MP4 encoder is not installed. Set SCREENX_FFMPEG to an FFmpeg build with h264_videotoolbox."
-                .into(),
-        )
-    })?;
+    let ffmpeg = locate_ffmpeg(app).ok_or_else(crate::mp4::missing_encoder_error)?;
     let directory = source.parent().unwrap_or_else(|| Path::new("."));
     let stem = source
         .file_stem()
@@ -82,7 +76,7 @@ pub fn trim(app: &AppHandle, request: &TrimRequest) -> CoreResult<(PathBuf, u64,
     let output = unique_path(directory, &format!("{stem}-trimmed"));
     let start = request.start_ms as f64 / 1000.0;
     let end = request.end_ms as f64 / 1000.0;
-    let result = Command::new(&ffmpeg)
+    let result = crate::mp4::ffmpeg_command(&ffmpeg)
         .args([
             "-hide_banner",
             "-loglevel",

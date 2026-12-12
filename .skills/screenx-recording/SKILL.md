@@ -22,16 +22,21 @@ Hard rules: no unbounded queues; drop policy is explicit (prefer duplicating the
 dropping audio); every stage is timestamp-driven, never wall-clock-driven; nothing encodes on the
 main or UI thread.
 
-## Current state (M3): MP4 (VideoToolbox) with a GIF option
+## Current state (M3): MP4 (probed hardware encoder) with a GIF option
 
 `src-tauri/src/record.rs` runs a pinray session on a `screenx-recorder` thread. It crops each frame
 in Rust (**the macOS ScreenCaptureKit backend ignores `crop_rect`** — verify with a probe before
 assuming otherwise) and then:
 
 - **MP4 (default):** scales to a longest edge of 1920, trims to even dimensions, and pipes raw RGBA
-  into FFmpeg (`mp4.rs`) with `h264_videotoolbox -allow_sw 1 -b:v 6M -pix_fmt yuv420p
+  into FFmpeg (`mp4.rs`). The encoder is probed once with `ffmpeg -encoders` and the first match wins:
+  `h264_videotoolbox` (+`-allow_sw 1`) on macOS, `h264_mf` on Windows, `h264_nvenc`/`h264_vaapi` on
+  Linux, `mpeg4` (always compiled in, LGPL) as the last resort. Common tail: `-b:v 6M -pix_fmt yuv420p
   -movflags +faststart`. Cap 300 s. FFmpeg is resolved from `SCREENX_FFMPEG`, the app cache's
-  `tools/ffmpeg/bin/ffmpeg`, or the bundle resource dir; missing encoder = actionable start error.
+  `tools/ffmpeg/bin/ffmpeg` (`ffmpeg.exe` on Windows), or the bundle resource dir
+  (`ffmpeg/` directory beside the app); missing encoder = actionable start error, and an encoder that
+  dies mid-recording reports its last stderr line. Always spawn through `mp4::ffmpeg_command` so
+  Windows does not flash a console.
 - **GIF:** scales to 800 px and appends to `GifWriter` with per-frame `delay` equal to the measured
   interval between frame starts. Cap 10 s.
 - **Audio (MP4):** pinray `AudioCapture::SystemMix` events are spooled to a temporary PCM sidecar

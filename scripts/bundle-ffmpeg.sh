@@ -15,6 +15,9 @@ if [[ ! -x "$SOURCE/bin/ffmpeg" ]]; then
 fi
 
 mkdir -p "$DEST"
+# The repository keeps this directory with a keep file so tauri-build can
+# resolve the macOS resource list before a build has been staged.
+rm -f "$DEST/.gitkeep"
 install -m 755 "$SOURCE/bin/ffmpeg" "$DEST/ffmpeg"
 
 license=""

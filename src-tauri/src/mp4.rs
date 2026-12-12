@@ -42,6 +42,7 @@ fn executable_name() -> &'static str {
 /// FFmpeg runs headless: without this flag Windows flashes a console window for
 /// every encoder, probe, and mux.
 pub fn ffmpeg_command(ffmpeg: &Path) -> Command {
+    #[cfg(windows)]
     let mut command = Command::new(ffmpeg);
     #[cfg(windows)]
     {
@@ -49,6 +50,8 @@ pub fn ffmpeg_command(ffmpeg: &Path) -> Command {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    #[cfg(not(windows))]
+    let command = Command::new(ffmpeg);
     command
 }
 

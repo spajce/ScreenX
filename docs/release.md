@@ -45,7 +45,11 @@ with the same Developer ID and hardened runtime, and keep
 `com.apple.security.device.audio-input` off (we capture system audio through ScreenCaptureKit, not the
 microphone). The camera bubble also runs inside that child, so macOS attributes the camera TCC prompt
 to FFmpeg, not to ScreenX; deny it and recordings continue without a bubble. Include `--enable-avdevice
---enable-indev=avfoundation` in the build or the camera option fails at runtime. On Windows, sign
+--enable-indev=avfoundation` in the build or the camera option fails at runtime. On Windows the
+bubble runs a DirectShow child instead, so build with `--enable-dshow --enable-indev=dshow`; the
+first `(video)` device in FFmpeg's listing is used unless `SCREENX_CAMERA` names another, and a
+camera blocked by the Windows camera privacy setting just leaves the recording without a bubble.
+On Windows, sign
 `ffmpeg.exe` with the same Authenticode certificate so SmartScreen does not flag the sidecar; signing
 does not change its license.
 

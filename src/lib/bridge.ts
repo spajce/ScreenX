@@ -153,6 +153,7 @@ export const api = {
     format: RecordingFormat | null = null,
     audio: boolean | null = null,
     camera: boolean | null = null,
+    cursor: boolean | null = null,
   ) =>
     call<CommitResult>("overlay_commit", {
       monitorId,
@@ -163,6 +164,7 @@ export const api = {
       format,
       audio,
       camera,
+      cursor,
     }),
   overlayCancel: () => call<void>("overlay_cancel"),
   overlayColor: (monitorId: number, x: number, y: number) =>

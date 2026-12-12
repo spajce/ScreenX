@@ -10,7 +10,7 @@ import {
   Check,
 } from "lucide-react";
 import { api, AppError } from "../../lib/bridge";
-import { CAPTURE_ACCELERATOR, RECORD_ACCELERATOR, shortcutParts } from "../../lib/keys";
+import { shortcutParts } from "../../lib/keys";
 import type { AppInfo, Settings, Theme } from "../../lib/types";
 import { DEFAULT_SETTINGS } from "../../lib/types";
 import { applyTheme } from "../../lib/theme";
@@ -32,10 +32,6 @@ const RETENTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "30", label: "30 days" },
   { value: "90", label: "90 days" },
 ];
-
-function retentionValue(settings: Settings): string {
-  return settings.retentionDays == null ? "forever" : String(settings.retentionDays);
-}
 
 export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -125,7 +121,7 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
 
       <div className="space-y-4">
         <Section title="General" description="What happens right after a capture.">
-          <Row label="Save folder" hint={settings.saveDir ?? "Pictures/ScreenX (default)"}>
+          <Row label="Save folder" hint={settings.saveDirectory || "Pictures/ScreenX (default)"}>
             <Button size="sm" disabled title="Folder picker arrives with the dialog plugin">
               <Folder className="size-3.5" aria-hidden />
               Choose…
@@ -134,15 +130,15 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
           <Row label="Copy to clipboard" hint="The fast path — release, then paste.">
             <Switch
               label="Copy to clipboard on capture"
-              checked={settings.copyOnCapture}
-              onCheckedChange={(checked) => update({ copyOnCapture: checked })}
+              checked={settings.clipboardAfterCapture}
+              onCheckedChange={(checked) => update({ clipboardAfterCapture: checked })}
             />
           </Row>
           <Row label="Open the editor after capture" hint="Off by default; Enter always copies.">
             <Switch
               label="Open the editor after capture"
-              checked={settings.openEditorOnCapture}
-              onCheckedChange={(checked) => update({ openEditorOnCapture: checked })}
+              checked={settings.autoOpenEditor}
+              onCheckedChange={(checked) => update({ autoOpenEditor: checked })}
             />
           </Row>
           <Row label="Play a shutter sound" hint="Quiet by default.">
@@ -169,10 +165,10 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
           <Row label="Retention" hint="Applies to saved files, not pinned items.">
             <select
               aria-label="Retention period"
-              value={retentionValue(settings)}
+              value={settings.retentionDays}
               onChange={(event) => {
                 const value = event.target.value;
-                update({ retentionDays: value === "forever" ? null : Number(value) });
+                update({ retentionDays: value });
               }}
               className="h-8 rounded-control border border-line bg-surface px-2 text-[12.5px] text-fg focus:border-line-strong focus:outline-none"
             >
@@ -196,14 +192,14 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
         <Section title="Capture" description="Global shortcuts; conflicts are detected before they are saved.">
           <Row label="Region" hint="Drag, release, copied.">
             <span className="flex items-center gap-1">
-              {shortcutParts(CAPTURE_ACCELERATOR).map((part) => (
+              {shortcutParts(settings.captureHotkey).map((part) => (
                 <Kbd key={part}>{part}</Kbd>
               ))}
             </span>
           </Row>
           <Row label="Record a region" hint="Saves a GIF, up to 10 seconds.">
             <span className="flex items-center gap-1">
-              {shortcutParts(RECORD_ACCELERATOR).map((part) => (
+              {shortcutParts(settings.recordHotkey).map((part) => (
                 <Kbd key={part}>{part}</Kbd>
               ))}
             </span>

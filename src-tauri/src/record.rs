@@ -219,6 +219,22 @@ fn target_size(width: u32, height: u32, max_edge: u32) -> (u32, u32) {
     )
 }
 
+/// The part of a delivered frame that belongs in the file.
+///
+/// Backends that honour the session's crop rectangle (the Windows display
+/// backends do) hand back frames that are already clipped to the recording
+/// area, so cropping them again walks off the frame and the encoder rejects
+/// the strip. When the frame is the crop, the whole frame is the area.
+fn recording_area(width: u32, height: u32, crop: Option<CaptureRect>) -> CaptureRect {
+    crop.filter(|area| area.width != width || area.height != height)
+        .unwrap_or(CaptureRect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        })
+}
+
 fn output_path(
     app: &AppHandle,
     settings: &crate::settings::Settings,
@@ -597,12 +613,19 @@ fn record_loop(
                     } else if !paused.load(Ordering::Relaxed) {
                         // A window target arrives pre-cropped to the window, so
                         // the crop rectangle only applies to display captures.
-                        let area = crop.unwrap_or(CaptureRect {
-                            x: 0,
-                            y: 0,
-                            width: frame.width,
-                            height: frame.height,
-                        });
+                        // Windows display backends also honour `crop_rect` and
+                        // deliver frames already clipped to the recording area;
+                        // cropping those a second time walks off the frame.
+                        let area = recording_area(frame.width, frame.height, crop);
+                        tracing::debug!(
+                            crop_x = area.x,
+                            crop_y = area.y,
+                            crop_w = area.width,
+                            crop_h = area.height,
+                            frame_w = frame.width,
+                            frame_h = frame.height,
+                            "recorder frame"
+                        );
                         let mut scaled = crop_and_scale(&frame, area, max_edge)?;
                         if let Some(feed) = &camera_feed
                             && let Some(bubble) = feed.latest()
@@ -989,7 +1012,19 @@ pub fn open_window_picker(app: &AppHandle) -> std::result::Result<(), AppError> 
 
 #[tauri::command]
 pub fn windows_picker_open(app: AppHandle) -> std::result::Result<(), AppError> {
-    open_window_picker(&app)
+    // The picker is reached from the record overlay's own bar, so the overlay has
+    // to go before the picker can own the screen. Tearing a webview down and
+    // building another one in the same tick leaves the new window unpainted on
+    // Windows (blank white, no document), so cancel now and create it once the
+    // event loop has settled.
+    crate::capture::overlay_cancel(app.clone())?;
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        if let Err(error) = open_window_picker(&app) {
+            tracing::warn!(%error, "window picker: could not open");
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -1080,7 +1115,50 @@ fn wait_for_outcome(
 
 #[cfg(test)]
 mod tests {
-    use super::{even_dims, target_size};
+    use super::{even_dims, recording_area, target_size};
+    use pinray::Rect as CaptureRect;
+
+    #[test]
+    fn a_frame_the_backend_already_cropped_is_recorded_whole() {
+        let area = recording_area(
+            500,
+            300,
+            Some(CaptureRect {
+                x: 300,
+                y: 300,
+                width: 500,
+                height: 300,
+            }),
+        );
+        assert_eq!((area.x, area.y, area.width, area.height), (0, 0, 500, 300));
+    }
+
+    #[test]
+    fn a_whole_display_frame_is_cropped_to_the_recording_area() {
+        let area = recording_area(
+            1920,
+            1080,
+            Some(CaptureRect {
+                x: 100,
+                y: 40,
+                width: 800,
+                height: 600,
+            }),
+        );
+        assert_eq!(
+            (area.x, area.y, area.width, area.height),
+            (100, 40, 800, 600)
+        );
+    }
+
+    #[test]
+    fn without_a_crop_the_whole_frame_is_used() {
+        let area = recording_area(1920, 1080, None);
+        assert_eq!(
+            (area.x, area.y, area.width, area.height),
+            (0, 0, 1920, 1080)
+        );
+    }
 
     #[test]
     fn caps_the_long_edge_for_gifs() {

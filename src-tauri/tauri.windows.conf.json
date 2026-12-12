@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "pnpm build && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bundle-ffmpeg.ps1"
+  },
+  "bundle": {
+    "resources": {
+      "resources/ffmpeg": "ffmpeg"
+    }
+  }
+}

@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm dev:web",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build && bash scripts/bundle-ffmpeg.sh",
+    "beforeBuildCommand": "pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -50,9 +50,6 @@
     ],
     "macOS": {
       "minimumSystemVersion": "13.0"
-    },
-    "resources": {
-      "resources/ffmpeg": "ffmpeg"
     }
   }
 }

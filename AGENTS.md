@@ -16,8 +16,8 @@ Working agreement for anyone (human or agent) changing this repository.
 | Rust | 1.100.1 | pinned in `rust-toolchain.toml`; floor 1.94 (current Tauri plugins) |
 | Node | 22 LTS | pinned in `.nvmrc` |
 | pnpm | 10 | via corepack; `packageManager` field is authoritative |
-| FFmpeg | 7.1.x | dev: platform build pinned to 7.x; release: LGPL sidecar |
-| OS build deps | macOS: Xcode CLT · Windows: MSVC 2022 + WebView2 · Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libpipewire-0.3-dev`, `libxkbcommon-dev`, `libgbm-dev`, `clang`, `cmake` | |
+| FFmpeg | 7.1.x | dev: platform build pinned to 7.x; release: LGPL sidecar built by `scripts/build-ffmpeg.sh` (macOS/Linux) or `scripts/build-ffmpeg.ps1` (Windows) |
+| OS build deps | macOS: Xcode CLT · Windows: MSVC 2022 + WebView2, MSYS2 (mingw-w64 UCRT64 for the sidecar build) · Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libpipewire-0.3-dev`, `libxkbcommon-dev`, `libgbm-dev`, `clang`, `cmake` | |
 
 Bootstrap (fresh machine): `rustup` → `corepack enable && corepack prepare pnpm@10` → package manager for FFmpeg/Tesseract → platform Tauri prerequisites.
 
@@ -61,7 +61,7 @@ cargo bench                       # pipeline microbenchmarks
 ## Non-negotiables
 
 - **No provenance.** Do not reference, link, name, or attribute any external product in the app, UI strings, README, or comments. Features are specified from behavior only.
-- **No copied code or assets.** Any code, icon, sound, preset, or string must be original or permissively licensed with a notice in `THIRD_PARTY.md`. GPL/AGPL dependencies are blocked unless the license allowlist explicitly permits them (LGPL is allowed for FFmpeg as a dynamically linked sidecar only).
+- **No copied code or assets.** Any code, icon, sound, preset, or string must be original or permissively licensed with a notice in `THIRD_PARTY.md`. GPL/AGPL dependencies are blocked unless the license allowlist explicitly permits them (LGPL is allowed for FFmpeg as a separate sidecar executable only, never linked into the app).
 - **Capture must never re-capture.** The overlay displays a frozen frame; commit crops that snapshot. Re-grabbing the screen on Enter is a bug (flicker, permissions, races).
 - **Effects are exported in Rust.** Blur/pixelate never rely on canvas or CSS filters for the final file. Preview may approximate; export must be deterministic and irreversible.
 - **No binary over IPC above 8 MB.** Use the asset protocol or write a temp file and return its path.

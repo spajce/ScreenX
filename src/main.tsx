@@ -9,7 +9,9 @@ import type { OverlayMode } from "./lib/types";
 import "./styles.css";
 
 const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-const monitorParam = params.get("overlay");
+// `overlay=1` marks this window as an overlay; the display it covers travels as
+// `monitor=<id>` (see capture::overlay::open). Older routes carried only the id.
+const monitorParam = params.get("monitor") ?? params.get("overlay");
 const toast = params.has("toast");
 const editorId = params.get("editor");
 const pinId = params.get("pin");
@@ -26,7 +28,10 @@ const PinPage = lazy(() =>
   import("./features/pin/PinPage").then((module) => ({ default: module.PinPage })),
 );
 const mode = (params.get("mode") ?? "region") as OverlayMode;
-const monitorId = monitorParam ? Number(monitorParam) : null;
+const monitorId =
+  monitorParam !== null && monitorParam !== "" && Number.isFinite(Number(monitorParam))
+    ? Number(monitorParam)
+    : null;
 
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root");

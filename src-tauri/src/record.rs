@@ -3,8 +3,9 @@
 //!
 //! The recorder deliberately streams instead of buffering: a clip costs one
 //! frame of RAM, pause/resume is a flag, and a crash leaves a partial (still
-//! watchable) file behind. MP4 is the default because VideoToolbox encodes it
-//! on the GPU; GIF stays available as an explicit short-clip option.
+//! watchable) file behind. MP4 is the default because the platform hardware
+//! encoder (VideoToolbox, Media Foundation) keeps it off the CPU; GIF stays
+//! available as an explicit short-clip option.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -270,12 +271,7 @@ pub fn start(
         (width, height)
     };
     let ffmpeg = if format == RecordingFormat::Mp4 {
-        Some(locate_ffmpeg(&app).ok_or_else(|| {
-            ScreenxError::Other(
-                "The MP4 encoder is not installed. Set SCREENX_FFMPEG to an FFmpeg build with h264_videotoolbox."
-                    .into(),
-            )
-        })?)
+        Some(locate_ffmpeg(&app).ok_or_else(crate::mp4::missing_encoder_error)?)
     } else {
         None
     };

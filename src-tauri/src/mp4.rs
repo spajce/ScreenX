@@ -1,22 +1,89 @@
-//! GPU-backed MP4 encoding through a bundled FFmpeg.
+//! MP4 encoding through a bundled FFmpeg, with the platform's hardware encoder
+//! when the build exposes one.
 //!
-//! The encoder is an FFmpeg child process fed raw RGBA frames on stdin. On
-//! macOS the video codec is `h264_videotoolbox` (hardware H.264 through
-//! VideoToolbox); other platforms fall back to whatever hardware encoder the
-//! operator installed. FFmpeg is deliberately a separate binary so its license
-//! (LGPL, built without `--enable-gpl`) is an arm's-length dependency rather
-//! than something linked into the app.
+//! The encoder is an FFmpeg child process fed raw RGBA frames on stdin. The
+//! codec is the best LGPL-safe encoder this build exposes: VideoToolbox on
+//! macOS, Media Foundation on Windows, NVENC on Linux, and FFmpeg's native
+//! `mpeg4` whenever no hardware encoder is available. FFmpeg is deliberately a
+//! separate binary so its license (LGPL, built without `--enable-gpl`) is an
+//! arm's-length dependency rather than something linked into the app.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::OnceLock;
+use std::thread::JoinHandle;
 
 use screenx_core::{Result, ScreenxError};
 use tauri::{AppHandle, Manager};
 
-/// VideoToolbox is the only encoder we can guarantee on a clean macOS install.
-const VIDEO_CODEC: &str = "h264_videotoolbox";
 const BITRATE: &str = "6M";
+
+/// Preferred video encoders per platform, most capable first. Every entry is
+/// LGPL in a build without `--enable-gpl`: the hardware encoders ship with
+/// FFmpeg itself and `mpeg4` is FFmpeg's own MPEG-4 Part 2 encoder. `mpeg4` is
+/// the last resort because it is always compiled in, so a recording never fails
+/// for want of an encoder.
+#[cfg(target_os = "macos")]
+const PREFERRED_CODECS: &[&str] = &["h264_videotoolbox", "mpeg4"];
+#[cfg(target_os = "windows")]
+const PREFERRED_CODECS: &[&str] = &["h264_mf", "mpeg4"];
+#[cfg(all(unix, not(target_os = "macos")))]
+const PREFERRED_CODECS: &[&str] = &["h264_nvenc", "h264_vaapi", "mpeg4"];
+
+fn executable_name() -> &'static str {
+    if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    }
+}
+
+/// FFmpeg runs headless: without this flag Windows flashes a console window for
+/// every encoder, probe, and mux.
+pub fn ffmpeg_command(ffmpeg: &Path) -> Command {
+    let mut command = Command::new(ffmpeg);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// The encoder this build will use, resolved once by asking the binary what it
+/// lists. Probing beats a compiled-in guess: a build without Media Foundation
+/// still records with `mpeg4` instead of failing at the first frame.
+pub fn video_codec(ffmpeg: &Path) -> &'static str {
+    static CHOSEN: OnceLock<&'static str> = OnceLock::new();
+    CHOSEN.get_or_init(|| {
+        let listed = list_encoders(ffmpeg);
+        for candidate in PREFERRED_CODECS {
+            if listed.iter().any(|name| name == candidate) {
+                tracing::info!(encoder = candidate, "using video encoder");
+                return *candidate;
+            }
+        }
+        tracing::warn!("no preferred encoder listed; recording with mpeg4");
+        "mpeg4"
+    })
+}
+
+fn list_encoders(ffmpeg: &Path) -> Vec<String> {
+    let Ok(output) = ffmpeg_command(ffmpeg)
+        .args(["-hide_banner", "-encoders"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(1).map(str::to_owned))
+        .collect()
+}
 
 pub fn locate_ffmpeg(app: &AppHandle) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("SCREENX_FFMPEG") {
@@ -26,30 +93,47 @@ pub fn locate_ffmpeg(app: &AppHandle) -> Option<PathBuf> {
         }
     }
 
+    let name = executable_name();
     if let Ok(cache) = app.path().app_cache_dir() {
-        let candidate = cache.join("tools/ffmpeg/bin/ffmpeg");
-        if candidate.is_file() {
-            return Some(candidate);
+        for relative in ["tools/ffmpeg/bin", "tools/ffmpeg"] {
+            let candidate = cache.join(relative).join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
         }
     }
 
     if let Ok(resources) = app.path().resource_dir() {
-        let candidate = resources.join(if cfg!(windows) {
-            "ffmpeg.exe"
-        } else {
-            "ffmpeg"
-        });
-        if candidate.is_file() {
-            return Some(candidate);
+        // The staging scripts map `resources/ffmpeg` to a bundle directory, so
+        // the binary sits one level down; older builds put it at the root.
+        for relative in ["ffmpeg", "ffmpeg/bin"] {
+            let candidate = resources.join(relative).join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        let flat = resources.join(name);
+        if flat.is_file() {
+            return Some(flat);
         }
     }
 
     None
 }
 
+/// The error a start or trim surfaces when no FFmpeg build can be found.
+pub fn missing_encoder_error() -> ScreenxError {
+    ScreenxError::Other(
+        "The MP4 encoder is not installed. Set SCREENX_FFMPEG to an LGPL FFmpeg build that includes an H.264 encoder."
+            .into(),
+    )
+}
+
 pub struct Mp4Encoder {
     child: Child,
     stdin: Option<ChildStdin>,
+    errors: Option<JoinHandle<String>>,
+    codec: &'static str,
     path: PathBuf,
     width: u32,
     height: u32,
@@ -63,6 +147,7 @@ impl Mp4Encoder {
                 "the recording area is too small".into(),
             ));
         }
+        let codec = video_codec(ffmpeg);
         let mut args: Vec<String> = vec![
             "-hide_banner".into(),
             "-loglevel".into(),
@@ -80,32 +165,49 @@ impl Mp4Encoder {
             "-".into(),
             "-an".into(),
             "-c:v".into(),
-            VIDEO_CODEC.into(),
-            "-allow_sw".into(),
-            "1".into(),
+            codec.into(),
+        ];
+        if codec == "h264_videotoolbox" {
+            // Let VideoToolbox fall back to a software encoder when the
+            // machine has no hardware unit.
+            args.push("-allow_sw".into());
+            args.push("1".into());
+        }
+        args.extend([
             "-b:v".into(),
             BITRATE.into(),
             "-pix_fmt".into(),
             "yuv420p".into(),
             "-movflags".into(),
             "+faststart".into(),
-        ];
+        ]);
         args.push(path.display().to_string());
-        let mut child = Command::new(ffmpeg)
+        let mut child = ffmpeg_command(ffmpeg)
             .args(&args)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| ScreenxError::Other(format!("start the MP4 encoder: {error}")))?;
         let stdin = child
             .stdin
             .take()
             .ok_or_else(|| ScreenxError::Other("the MP4 encoder has no stdin".into()))?;
-        tracing::debug!(?ffmpeg, ?path, width, height, "mp4 encoder started");
+        // Drain stderr on its own thread: FFmpeg reports encoder failures there
+        // and a full pipe would otherwise stall the child mid-recording.
+        let errors = child.stderr.take().map(|mut stderr| {
+            std::thread::spawn(move || {
+                let mut text = String::new();
+                let _ = stderr.read_to_string(&mut text);
+                text
+            })
+        });
+        tracing::debug!(?ffmpeg, ?path, width, height, codec, "mp4 encoder started");
         Ok(Self {
             child,
             stdin: Some(stdin),
+            errors,
+            codec,
             path: path.to_path_buf(),
             width,
             height,
@@ -136,22 +238,40 @@ impl Mp4Encoder {
         self.frames
     }
 
+    /// Everything FFmpeg wrote to stderr. The last line names the cause when
+    /// the encoder dies, so it travels with the error instead of being dropped.
+    fn take_errors(&mut self) -> String {
+        self.errors
+            .take()
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default()
+    }
+
     pub fn finish(mut self) -> Result<(PathBuf, u64)> {
         drop(self.stdin.take());
         let status = self
             .child
             .wait()
             .map_err(|error| ScreenxError::Other(format!("wait for the encoder: {error}")))?;
+        let errors = self.take_errors();
         tracing::debug!(
             frames = self.frames,
             ?status,
             path = %self.path.display(),
+            codec = self.codec,
             "mp4 encoder finished"
         );
         if !status.success() {
             let _ = std::fs::remove_file(&self.path);
+            let detail = errors
+                .lines()
+                .rev()
+                .find(|line| !line.trim().is_empty())
+                .map(str::trim)
+                .unwrap_or("no output");
             return Err(ScreenxError::Other(format!(
-                "the MP4 encoder exited with {status}"
+                "the {} encoder exited with {status}: {detail}",
+                self.codec
             )));
         }
         let bytes = std::fs::metadata(&self.path)
@@ -164,6 +284,7 @@ impl Mp4Encoder {
         drop(self.stdin.take());
         let _ = self.child.kill();
         let _ = self.child.wait();
+        let _ = self.take_errors();
         let _ = std::fs::remove_file(&self.path);
     }
 }
@@ -172,7 +293,7 @@ impl Mp4Encoder {
 /// the picture. FFmpeg's native AAC encoder is used, which keeps the build LGPL.
 pub fn remux_audio(ffmpeg: &Path, video: &Path, audio: &Path) -> Result<PathBuf> {
     let muxed = video.with_extension("muxing.mp4");
-    let output = Command::new(ffmpeg)
+    let output = ffmpeg_command(ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
         .arg(video)
         .arg("-i")
@@ -222,9 +343,20 @@ mod tests {
                 return Some(path);
             }
         }
+        let name = super::executable_name();
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let candidate = PathBuf::from(local)
+                .join("app.screenx.desktop")
+                .join("tools/ffmpeg/bin")
+                .join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
         let home = std::env::var_os("HOME")?;
-        let candidate =
-            PathBuf::from(home).join("Library/Caches/app.screenx.desktop/tools/ffmpeg/bin/ffmpeg");
+        let candidate = PathBuf::from(home)
+            .join("Library/Caches/app.screenx.desktop/tools/ffmpeg/bin")
+            .join(name);
         candidate.is_file().then_some(candidate)
     }
 
@@ -258,29 +390,31 @@ mod tests {
     }
 
     fn write_video(ffmpeg: &std::path::Path, path: &std::path::Path) {
-        let mut child = std::process::Command::new(ffmpeg)
-            .args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "-s",
-                "320x240",
-                "-r",
-                "15",
-                "-i",
-                "-",
-                "-c:v",
-                "h264_videotoolbox",
-                "-allow_sw",
-                "1",
-                "-pix_fmt",
-                "yuv420p",
-            ])
+        let codec = super::video_codec(ffmpeg);
+        let mut command = super::ffmpeg_command(ffmpeg);
+        command.args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            "320x240",
+            "-r",
+            "15",
+            "-i",
+            "-",
+            "-c:v",
+            codec,
+        ]);
+        if codec == "h264_videotoolbox" {
+            command.args(["-allow_sw", "1"]);
+        }
+        let mut child = command
+            .args(["-pix_fmt", "yuv420p"])
             .arg(path)
             .stdin(std::process::Stdio::piped())
             .spawn()
@@ -313,12 +447,22 @@ mod tests {
         assert!(std::fs::metadata(&video).expect("video").len() > 0);
 
         let output = remux_audio(&ffmpeg, &video, &wav).expect("remux should succeed");
-        let probe = std::process::Command::new(&ffmpeg)
+        let probe = super::ffmpeg_command(&ffmpeg)
             .args(["-hide_banner", "-i"])
             .arg(&output)
             .output()
             .expect("probe output");
         let stderr = String::from_utf8_lossy(&probe.stderr);
+        let codec = super::video_codec(&ffmpeg);
+        let picture = if codec.starts_with("h264") {
+            "Video: h264"
+        } else {
+            "Video: mpeg4"
+        };
+        assert!(
+            stderr.contains(picture),
+            "expected {codec} video, got: {stderr}"
+        );
         assert!(
             stderr.contains("Audio: aac"),
             "expected an AAC stream, got: {stderr}"

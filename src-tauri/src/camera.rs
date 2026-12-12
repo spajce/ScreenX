@@ -8,7 +8,7 @@
 //! recording continues without a bubble.
 
 use std::io::Read;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -39,7 +39,7 @@ pub struct CameraFeed {
 impl CameraFeed {
     /// Spawns `ffmpeg -f avfoundation -i 0` and drains its raw RGBA output.
     pub fn start(ffmpeg: &std::path::Path) -> Result<Self, String> {
-        let mut child = Command::new(ffmpeg)
+        let mut child = crate::mp4::ffmpeg_command(ffmpeg)
             .args([
                 "-hide_banner",
                 "-loglevel",

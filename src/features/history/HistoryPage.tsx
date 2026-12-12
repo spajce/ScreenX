@@ -17,6 +17,11 @@ import {
 } from "lucide-react";
 import { api, AppError } from "../../lib/bridge";
 import {
+  CAPTURE_ACCELERATOR,
+  formatShortcut,
+  RECORD_ACCELERATOR,
+} from "../../lib/keys";
+import {
   fileName,
   formatBytes,
   formatDimensions,
@@ -379,8 +384,8 @@ export function HistoryPage({
             <div>
               <p className="text-[13px] font-medium">No captures yet</p>
               <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-subtle">
-                Press <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>3</Kbd> to grab a region, or
-                capture a window with <Kbd>⌃</Kbd> <Kbd>⌥</Kbd> <Kbd>⌘</Kbd> <Kbd>4</Kbd>.
+                Press <Kbd>{formatShortcut(CAPTURE_ACCELERATOR)}</Kbd> to grab a region, or capture a
+                window with <Kbd>{formatShortcut(RECORD_ACCELERATOR)}</Kbd>.
               </p>
             </div>
             {onOpenFolder ? (

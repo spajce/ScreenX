@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { Camera } from "lucide-react";
 import { inTauri } from "../../lib/bridge";
+import { CAPTURE_ACCELERATOR, formatShortcut, shortcutParts } from "../../lib/keys";
 import { Button } from "../../components/ui/Button";
 import { Kbd } from "../../components/ui/Kbd";
 
@@ -34,10 +35,9 @@ export function TitleBar({ query, onCapture, captureDisabled }: TitleBarProps) {
           </span>
         )}
         <span className="hidden items-center gap-1 md:flex">
-          <Kbd>⌃</Kbd>
-          <Kbd>⌥</Kbd>
-          <Kbd>⌘</Kbd>
-          <Kbd>3</Kbd>
+          {shortcutParts(CAPTURE_ACCELERATOR).map((part) => (
+            <Kbd key={part}>{part}</Kbd>
+          ))}
           <span className="ml-1 text-[11px] text-subtle">region</span>
         </span>
         <Button
@@ -48,7 +48,7 @@ export function TitleBar({ query, onCapture, captureDisabled }: TitleBarProps) {
           title={
             captureDisabled
               ? "Capture runs in the desktop window (pnpm tauri dev)"
-              : "Capture a region (⌃⌥⌘3)"
+              : `Capture a region (${formatShortcut(CAPTURE_ACCELERATOR)})`
           }
           leading={<Camera className="size-3.5" aria-hidden />}
           className={clsx("gap-1.5")}

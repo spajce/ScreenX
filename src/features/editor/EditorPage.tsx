@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppError, api, inTauri } from "../../lib/bridge";
+import { formatShortcut } from "../../lib/keys";
 import type { Rect } from "../../lib/types";
 import { CanvasStage, type CanvasStageHandle } from "./CanvasStage";
 import {
@@ -453,10 +454,18 @@ export function EditorPage({ captureId }: { captureId: string }) {
         ) : null}
 
         <div className="ml-auto flex items-center gap-1">
-          <IconButton label="Undo (⌘Z)" onClick={undo} disabled={past.length === 0}>
+          <IconButton
+            label={`Undo (${formatShortcut("CommandOrControl+Z")})`}
+            onClick={undo}
+            disabled={past.length === 0}
+          >
             <Undo2 size={15} />
           </IconButton>
-          <IconButton label="Redo (⌘⇧Z)" onClick={redo} disabled={future.length === 0}>
+          <IconButton
+            label={`Redo (${formatShortcut("CommandOrControl+Shift+Z")})`}
+            onClick={redo}
+            disabled={future.length === 0}
+          >
             <Redo2 size={15} />
           </IconButton>
           <div className="mx-1 h-5 w-px bg-line" />
@@ -485,7 +494,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
             onClick={() => void runExport("copy")}
             disabled={busy !== null}
             className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium text-fg ring-1 ring-line hover:bg-raised disabled:opacity-50"
-            title="Copy (⌘C)"
+            title={`Copy (${formatShortcut("CommandOrControl+C")})`}
           >
             <Copy size={14} /> {busy === "copy" ? "Copying…" : "Copy"}
           </button>
@@ -494,7 +503,7 @@ export function EditorPage({ captureId }: { captureId: string }) {
             onClick={() => void runExport("save")}
             disabled={busy !== null}
             className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
-            title="Save (⌘S)"
+            title={`Save (${formatShortcut("CommandOrControl+S")})`}
           >
             <Download size={14} /> {busy === "save" ? "Saving…" : "Save"}
           </button>

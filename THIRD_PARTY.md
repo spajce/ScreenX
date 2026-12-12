@@ -86,14 +86,21 @@ ez-ffmpeg 0.20.0 (Apache-2.0), imageproc 0.27.0, fast_image_resize 6.2.0, photon
   reproduces the build into the app cache (`tools/ffmpeg/bin/ffmpeg`). The camera bubble runs inside
   this child process; it is not linked into the app.
 - At runtime, `screenx-record` invokes the executable through a pipe and never links its libraries.
-  Resolution order: `SCREENX_FFMPEG`, the app cache build, then `Contents/Resources/ffmpeg/ffmpeg`.
+  Resolution order: `SCREENX_FFMPEG`, the app cache build, then the bundle resource directory
+  (`Contents/Resources/ffmpeg/ffmpeg` on macOS, `ffmpeg/ffmpeg.exe` beside `ScreenX.exe` on Windows).
 - `scripts/bundle-ffmpeg.sh` (run by `tauri build`) stages the executable plus
   `COPYING.LGPLv2.1` and `NOTICE.txt` into `Contents/Resources/ffmpeg/`; the LGPL text is also
   tracked at `vendor/ffmpeg/COPYING.LGPLv2.1` so the bundle always carries a notice.
+- Windows does the same through `scripts/bundle-ffmpeg.ps1`, run from `beforeBuildCommand` in
+  `src-tauri/tauri.windows.conf.json`. It copies `ffmpeg.exe` from `FFMPEG_PREFIX` or
+  `%LOCALAPPDATA%\app.screenx.desktop\tools\ffmpeg\bin`; the same config maps `resources/ffmpeg`
+  to `ffmpeg/` inside the installed app. The build must be x64 and LGPL (no `--enable-gpl`,
+  no `libx264`); `h264_mf` ships with FFmpeg itself.
 - Source offer and relink instructions: the NOTICE names the exact release tag and build flags;
   `scripts/build-ffmpeg.sh` reproduces the binary from source.
 - H.264 encoding uses platform hardware encoders (`h264_videotoolbox`, `h264_mf`, `h264_vaapi`,
-  `h264_nvenc`) or `mpeg4` fallback — never GPL `libx264`.
+  `h264_nvenc`) or `mpeg4` fallback — never GPL `libx264`. The encoder is probed from
+  `ffmpeg -encoders` at first recording, so a build missing one codec still records.
 
 ## 5. Models and data
 

@@ -30,24 +30,31 @@ pnpm tauri build --target universal-apple-darwin   # macOS universal
 | Windows | NSIS `.exe`, MSI; x86_64 |
 | Linux | `.deb`, `.rpm`, AppImage; x86_64 |
 
-FFmpeg ships as an LGPL sidecar (PLAN.md §11) staged into `Contents/Resources/ffmpeg/` by
-`scripts/bundle-ffmpeg.sh`, which `tauri build` runs from `beforeBuildCommand`; verify `ffmpeg`,
-`COPYING.LGPLv2.1`, and `NOTICE.txt` exist in the bundle before shipping (the staged directory is
-gitignored, so a clean checkout must build FFmpeg first). The app resolves the executable from
-`SCREENX_FFMPEG`, then the app-cache tools path, then the bundle. The build must include the platform hardware encoder and the native
-`aac` encoder used to mux the system-audio WAV; both are LGPL-compatible in our configuration
-(`--disable-gpl --disable-nonfree`). On macOS, sign the sidecar with the same Developer ID and
-hardened runtime, and keep `com.apple.security.device.audio-input` off (we capture system audio
-through ScreenCaptureKit, not the microphone). The camera bubble also runs inside that child, so
-macOS attributes the camera TCC prompt to FFmpeg, not to ScreenX; deny it and recordings continue
-without a bubble. Include `--enable-avdevice --enable-indev=avfoundation` in the build or the
-camera option fails at runtime.
+FFmpeg ships as an LGPL sidecar (PLAN.md §11). macOS stages it into `Contents/Resources/ffmpeg/`
+through `scripts/bundle-ffmpeg.sh`; Windows stages `ffmpeg/ffmpeg.exe` beside the executable through
+`scripts/bundle-ffmpeg.ps1` (both run from `beforeBuildCommand` and are skipped with a warning when no
+build is present). Verify `ffmpeg`, `COPYING.LGPLv2.1`, and `NOTICE.txt` exist in the bundle before
+shipping (the staged directory is gitignored, so a clean checkout must build or download FFmpeg
+first). The app resolves the executable from `SCREENX_FFMPEG`, then the app-cache tools path, then the
+bundle, and probes `ffmpeg -encoders` once to pick the platform encoder (`h264_videotoolbox`,
+`h264_mf`, `h264_vaapi`/`h264_nvenc`) with `mpeg4` as the fallback; after a toolchain change, run
+`ffprobe` on the first clip to confirm the picture is H.264 and not the fallback. The build must
+include that encoder and the native `aac` encoder used to mux the system-audio WAV; both are
+LGPL-compatible in our configuration (`--disable-gpl --disable-nonfree`). On macOS, sign the sidecar
+with the same Developer ID and hardened runtime, and keep
+`com.apple.security.device.audio-input` off (we capture system audio through ScreenCaptureKit, not the
+microphone). The camera bubble also runs inside that child, so macOS attributes the camera TCC prompt
+to FFmpeg, not to ScreenX; deny it and recordings continue without a bubble. Include `--enable-avdevice
+--enable-indev=avfoundation` in the build or the camera option fails at runtime. On Windows, sign
+`ffmpeg.exe` with the same Authenticode certificate so SmartScreen does not flag the sidecar; signing
+does not change its license.
 
 ## Signing
 
 - macOS: Developer ID Application, hardened runtime, notarize with `notarytool`, staple the
   ticket; verify `spctl --assess --type execute`.
-- Windows: Azure Trusted Signing (or an EV certificate), timestamp every binary.
+- Windows: Azure Trusted Signing (or an EV certificate), timestamp every binary including the
+  bundled `ffmpeg.exe`.
 - Linux: sign packages/repo metadata; publish checksums.
 
 Secrets live only in CI; never in the repository or the app.

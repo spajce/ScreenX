@@ -20,6 +20,7 @@ export function Onboarding({ settings, onFinish, onOpenSettings }: OnboardingPro
   const [permission, setPermission] = useState<PermissionStatus | null>(null);
   const [permissionBusy, setPermissionBusy] = useState(false);
   const [permissionError, setPermissionError] = useState<string | null>(null);
+  const [permissionFailed, setPermissionFailed] = useState(false);
   const [conflicts, setConflicts] = useState<HotkeyConflict[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -28,14 +29,26 @@ export function Onboarding({ settings, onFinish, onOpenSettings }: OnboardingPro
   }, [step]);
 
   useEffect(() => {
+    let cancelled = false;
     void api
       .permissionStatus()
-      .then(setPermission)
-      .catch(() => undefined);
+      .then((status) => {
+        if (!cancelled) setPermission(status);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPermissionFailed(true);
+        setPermissionError("Could not check screen recording access.");
+      });
     void api
       .captureStatus()
-      .then((status) => setConflicts(status.hotkeyConflicts))
+      .then((status) => {
+        if (!cancelled) setConflicts(status.hotkeyConflicts);
+      })
       .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function checkPermission() {
@@ -43,7 +56,9 @@ export function Onboarding({ settings, onFinish, onOpenSettings }: OnboardingPro
     setPermissionError(null);
     try {
       setPermission(await api.permissionStatus());
+      setPermissionFailed(false);
     } catch (cause) {
+      setPermissionFailed(true);
       setPermissionError(messageOf(cause));
     } finally {
       setPermissionBusy(false);
@@ -155,9 +170,25 @@ export function Onboarding({ settings, onFinish, onOpenSettings }: OnboardingPro
 
               <div className="flex flex-wrap items-center gap-2">
                 {!permissionKnown ? (
-                  <Button size="sm" variant="primary" disabled>
-                    Checking access…
-                  </Button>
+                  permissionFailed ? (
+                    <>
+                      <Button size="sm" variant="primary" onClick={() => setStep(1)}>
+                        Continue without checking
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={permissionBusy}
+                        onClick={() => void checkPermission()}
+                      >
+                        Retry
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="sm" variant="primary" disabled>
+                      Checking access…
+                    </Button>
+                  )
                 ) : mac && !granted ? (
                   <Button
                     size="sm"
@@ -257,7 +288,7 @@ export function Onboarding({ settings, onFinish, onOpenSettings }: OnboardingPro
                   <h2 className="text-[13.5px] font-medium">You are ready</h2>
                   <p className="mt-1 text-[12px] leading-relaxed text-muted">
                     Capture a region, mark it up, pin it above your work, or record a short clip.
-                    Everything stays on this Mac.
+                    Everything stays on this device.
                   </p>
                 </div>
               </div>

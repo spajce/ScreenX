@@ -2,7 +2,14 @@ import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, inTauri } from "./lib/bridge";
 import { applyTheme } from "./lib/theme";
-import type { AppErrorPayload, AppInfo, MonitorInfo, Page, Settings } from "./lib/types";
+import type {
+  AppErrorPayload,
+  AppInfo,
+  CaptureStatus,
+  MonitorInfo,
+  Page,
+  Settings,
+} from "./lib/types";
 import { Rail } from "./features/shell/Rail";
 import { TitleBar } from "./features/shell/TitleBar";
 import { StatusBar } from "./features/shell/StatusBar";
@@ -35,6 +42,7 @@ export default function App() {
   const [monitors, setMonitors] = useState<MonitorInfo[] | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [banner, setBanner] = useState<AppErrorPayload | null>(null);
+  const [hotkeyBanner, setHotkeyBanner] = useState<AppErrorPayload | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
@@ -77,7 +85,7 @@ export default function App() {
       .captureStatus()
       .then((status) => {
         if (!cancelled && status.hotkeyError) {
-          setBanner({
+          setHotkeyBanner({
             code: "HOTKEY_CONFLICT",
             message: "A global shortcut is unavailable.",
             hint: status.hotkeyError,
@@ -102,6 +110,18 @@ export default function App() {
   const openSettingsFromOnboarding = useCallback(() => {
     setOnboardingDismissed(true);
     setPage("settings");
+  }, []);
+
+  const updateHotkeyStatus = useCallback((status: CaptureStatus) => {
+    setHotkeyBanner(
+      status.hotkeyError
+        ? {
+            code: "HOTKEY_CONFLICT",
+            message: "A global shortcut is unavailable.",
+            hint: status.hotkeyError,
+          }
+        : null,
+    );
   }, []);
 
   useEffect(() => {
@@ -141,6 +161,7 @@ export default function App() {
   }, []);
 
   const showOnboarding = settings !== null && !settings.onboarded && !onboardingDismissed;
+  const activeBanner = banner ?? hotkeyBanner;
   const navigate = useCallback(
     (next: Page) => {
       if (showOnboarding) setOnboardingDismissed(true);
@@ -154,7 +175,15 @@ export default function App() {
       <Rail page={page} onNavigate={navigate} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TitleBar query={SUBTITLE} onCapture={startCapture} captureDisabled={!inTauri()} />
-        {banner ? <Banner banner={banner} onDismiss={() => setBanner(null)} /> : null}
+        {activeBanner ? (
+          <Banner
+            banner={activeBanner}
+            onDismiss={() => {
+              setBanner(null);
+              setHotkeyBanner(null);
+            }}
+          />
+        ) : null}
         <main className="min-h-0 flex-1 overflow-hidden">
           {showOnboarding ? (
             <Onboarding
@@ -167,7 +196,7 @@ export default function App() {
           ) : page === "tools" ? (
             <ToolsPage />
           ) : (
-            <SettingsPage appInfo={appInfo} />
+            <SettingsPage appInfo={appInfo} onHotkeyStatus={updateHotkeyStatus} />
           )}
         </main>
         <StatusBar monitors={monitors} appInfo={appInfo} storageLabel="local-only history" />

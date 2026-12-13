@@ -41,7 +41,7 @@ pub async fn request_screen_recording() -> Result<PermissionStatus, AppError> {
 pub fn open_screen_recording_settings() -> Result<(), AppError> {
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open")
+        let status = std::process::Command::new("open")
             .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
             .status()
             .map_err(|error| {
@@ -51,6 +51,13 @@ pub fn open_screen_recording_settings() -> Result<(), AppError> {
                     Some("Open System Settings → Privacy & Security → Screen Recording manually."),
                 )
             })?;
+        if !status.success() {
+            return Err(AppError::new(
+                "PERMISSION_SETTINGS",
+                "System Settings did not open.",
+                Some("Open System Settings → Privacy & Security → Screen Recording manually."),
+            ));
+        }
     }
     Ok(())
 }

@@ -12,7 +12,14 @@ import {
 } from "lucide-react";
 import { api, AppError } from "../../lib/bridge";
 import { CAPTURE_ACCELERATOR, RECORD_ACCELERATOR } from "../../lib/keys";
-import type { AppInfo, HotkeyConflict, PermissionStatus, Settings, Theme } from "../../lib/types";
+import type {
+  AppInfo,
+  CaptureStatus,
+  HotkeyConflict,
+  PermissionStatus,
+  Settings,
+  Theme,
+} from "../../lib/types";
 import { DEFAULT_SETTINGS } from "../../lib/types";
 import { applyTheme } from "../../lib/theme";
 import { Button } from "../../components/ui/Button";
@@ -34,7 +41,13 @@ const RETENTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "90", label: "90 days" },
 ];
 
-export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
+export function SettingsPage({
+  appInfo,
+  onHotkeyStatus,
+}: {
+  appInfo: AppInfo | null;
+  onHotkeyStatus?: (status: CaptureStatus) => void;
+}) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [savedTick, setSavedTick] = useState(0);
@@ -58,7 +71,10 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
         skipSave.current = true;
         void api
           .captureStatus()
-          .then((status) => setConflicts(status.hotkeyConflicts))
+          .then((status) => {
+            setConflicts(status.hotkeyConflicts);
+            onHotkeyStatus?.(status);
+          })
           .catch(() => undefined);
         void api
           .launchAtLogin()
@@ -81,7 +97,7 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onHotkeyStatus]);
 
   useEffect(() => {
     if (!settings) return;
@@ -97,7 +113,10 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
           setSavedTick((tick) => tick + 1);
           setError(null);
           const status = await api.captureStatus().catch(() => null);
-          if (status) setConflicts(status.hotkeyConflicts);
+          if (status) {
+            setConflicts(status.hotkeyConflicts);
+            onHotkeyStatus?.(status);
+          }
         })
         .catch((cause: unknown) => {
           setError(
@@ -108,9 +127,10 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [settings]);
+  }, [settings, onHotkeyStatus]);
 
   function update(patch: Partial<Settings>) {
+    setSavedTick(0);
     setSettings((current) => (current ? { ...current, ...patch } : current));
   }
 
@@ -232,7 +252,7 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
           </Row>
         </Section>
 
-        <Section title="Startup" description="How ScreenX starts with your Mac.">
+        <Section title="Startup" description="How ScreenX starts with your computer.">
           <Row label="Launch at login" hint="Starts ScreenX when you sign in.">
             <Switch
               label="Launch at login"

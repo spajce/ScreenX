@@ -56,3 +56,13 @@ test("capture preview opens in-app and closes with Escape", async ({ page }) => 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
+
+test("recorder HUD states whether the file will have sound", async ({ page }) => {
+  await page.goto("/#recorder=1");
+  await expect(page.getByText("Silent", { exact: true })).toBeVisible();
+  await expect(page.getByText("Audio", { exact: true })).toHaveCount(0);
+
+  await page.goto("/?audio=1#recorder=1");
+  await expect(page.getByText("Audio", { exact: true })).toBeVisible();
+  await expect(page.getByText("Silent", { exact: true })).toHaveCount(0);
+});

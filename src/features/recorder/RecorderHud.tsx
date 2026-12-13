@@ -109,13 +109,22 @@ export function RecorderHud() {
                 Cam
               </span>
             ) : null}
-            {status?.audio ? (
-              <span
-                className="rounded bg-ok/15 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-ok"
-                title="System audio is being recorded"
-              >
-                Audio
-              </span>
+            {status ? (
+              status.audio ? (
+                <span
+                  className="rounded bg-ok/15 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-ok"
+                  title="System audio is being recorded"
+                >
+                  Audio
+                </span>
+              ) : (
+                <span
+                  className="rounded bg-fg/10 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-muted"
+                  title="This recording has no sound — the system audio output could not be opened"
+                >
+                  Silent
+                </span>
+              )
             ) : null}
           </p>
           <p className="truncate font-mono text-[10.5px] text-muted" role="status" aria-live="polite">

@@ -32,8 +32,8 @@ interface RowProps {
 
 export function Row({ label, hint, children }: RowProps) {
   return (
-    <div className="flex items-center justify-between gap-6 px-4 py-3">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+      <div className="min-w-0 flex-1">
         <div className="text-[13px] text-fg">{label}</div>
         {hint ? <div className="mt-0.5 text-[12px] leading-relaxed text-subtle">{hint}</div> : null}
       </div>

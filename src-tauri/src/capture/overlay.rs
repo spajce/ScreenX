@@ -36,6 +36,8 @@ impl OverlayBrief {
 /// logical space, which is what the selection math assumes.
 pub fn open(app: &AppHandle, briefs: &[OverlayBrief], mode: &str) -> tauri::Result<()> {
     let mut first: Option<tauri::WebviewWindow> = None;
+    let mut under_cursor: Option<tauri::WebviewWindow> = None;
+    let cursor = app.cursor_position().ok();
 
     for brief in briefs {
         let label = format!("{OVERLAY_PREFIX}{}", brief.monitor_id);
@@ -82,12 +84,21 @@ pub fn open(app: &AppHandle, briefs: &[OverlayBrief], mode: &str) -> tauri::Resu
                 "overlay window placed"
             );
         }
+        if let Some(point) = cursor {
+            let inside = point.x >= brief.x
+                && point.y >= brief.y
+                && point.x < brief.x + brief.width
+                && point.y < brief.y + brief.height;
+            if inside && under_cursor.is_none() {
+                under_cursor = Some(window.clone());
+            }
+        }
         if first.is_none() {
             first = Some(window);
         }
     }
 
-    if let Some(window) = &first {
+    if let Some(window) = under_cursor.or(first) {
         let _ = window.set_focus();
     }
 

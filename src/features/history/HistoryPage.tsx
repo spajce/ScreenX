@@ -24,6 +24,7 @@ import {
 import {
   fileName,
   formatBytes,
+  formatClock,
   formatDimensions,
   formatDuration,
   relativeTime,
@@ -158,6 +159,8 @@ function Row({
           <span className="font-mono">{formatDimensions(item.width, item.height)}</span>
           <span aria-hidden>·</span>
           <span>{formatBytes(item.bytes)}</span>
+          <span aria-hidden>·</span>
+          <span className="font-mono">{formatClock(item.createdAt)}</span>
           {item.appName ? (
             <>
               <span aria-hidden>·</span>

@@ -4,6 +4,7 @@ import {
   Camera,
   CameraOff,
   Circle,
+  MousePointer2,
   Monitor,
   Pencil,
   Volume2,
@@ -73,6 +74,7 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
   const [recordFormat, setRecordFormat] = useState<RecordingFormat>("mp4");
   const [recordAudio, setRecordAudio] = useState(true);
   const [recordCamera, setRecordCamera] = useState(false);
+  const [recordCursor, setRecordCursor] = useState(true);
   const [selection, setSelection] = useState<Rect | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [hover, setHover] = useState<Rect | null>(null);
@@ -161,13 +163,14 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
           recordMode ? recordFormat : null,
           recordMode && recordFormat === "mp4" ? recordAudio : false,
           recordMode && recordFormat === "mp4" ? recordCamera : false,
+          recordMode && recordFormat === "mp4" ? recordCursor : true,
         )
         .catch((reason: unknown) => {
           setBusy(false);
           setError(reason instanceof Error ? reason.message : String(reason));
         });
     },
-    [busy, frame, monitorId, recordAudio, recordCamera, recordFormat, recordMode, selection],
+    [busy, frame, monitorId, recordAudio, recordCamera, recordCursor, recordFormat, recordMode, selection],
   );
 
   const sampleColor = useCallback(
@@ -570,6 +573,24 @@ export function Overlay({ monitorId, initialMode }: { monitorId: number; initial
                 >
                   {recordCamera ? <Camera size={12} /> : <CameraOff size={12} />}
                   Camera
+                </button>
+              ) : null}
+              {recordMode ? (
+                <button
+                  type="button"
+                  onClick={() => setRecordCursor((value) => !value)}
+                  disabled={busy}
+                  aria-pressed={recordCursor}
+                  aria-label={recordCursor ? "Hide the cursor in the recording" : "Draw the cursor in the recording"}
+                  title={recordCursor ? "Cursor on" : "Cursor off"}
+                  className={`flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                    recordCursor
+                      ? "bg-ok/15 text-ok"
+                      : "text-muted hover:bg-raised hover:text-fg"
+                  }`}
+                >
+                  <MousePointer2 size={12} />
+                  Cursor
                 </button>
               ) : null}
             </>

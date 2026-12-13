@@ -61,6 +61,24 @@ const NATIVE_IS_LOGICAL: bool = true;
 #[cfg(not(target_os = "macos"))]
 const NATIVE_IS_LOGICAL: bool = false;
 
+/// The display backend can name the wrong screen as primary on Windows. The
+/// primary display is the one anchored at the desktop origin, so prefer that
+/// anchor whenever a display sits there.
+#[cfg(windows)]
+fn anchor_primary(monitors: &mut [MonitorInfo]) {
+    if monitors
+        .iter()
+        .any(|monitor| monitor.x == 0 && monitor.y == 0)
+    {
+        for monitor in monitors.iter_mut() {
+            monitor.is_primary = monitor.x == 0 && monitor.y == 0;
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn anchor_primary(_monitors: &mut [MonitorInfo]) {}
+
 pub fn list_monitors() -> Result<Vec<MonitorInfo>> {
     let monitors = Monitor::all().map_err(capture_error)?;
     let mut result = Vec::with_capacity(monitors.len());
@@ -88,6 +106,7 @@ pub fn list_monitors() -> Result<Vec<MonitorInfo>> {
         });
     }
 
+    anchor_primary(&mut result);
     // Stable order: primary first, then by position.
     result.sort_by_key(|monitor| (!monitor.is_primary, monitor.x, monitor.y));
     tracing::debug!(count = result.len(), "monitors enumerated");

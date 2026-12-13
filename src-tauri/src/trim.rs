@@ -184,7 +184,7 @@ pub fn trim_close(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn trim_open(
+pub async fn trim_open(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
     id: String,
@@ -208,6 +208,9 @@ pub fn trim_open(
         let _ = existing.set_focus();
         return Ok(());
     }
+    // Async on purpose: a sync command runs on the main thread, and building a
+    // webview window there leaves the new webview stuck on `about:blank` on
+    // Windows (the same teardown-in-the-same-tick trap the window picker hit).
     tauri::WebviewWindowBuilder::new(
         &app,
         "trim",

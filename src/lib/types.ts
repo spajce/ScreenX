@@ -67,12 +67,21 @@ export type Theme = "dark" | "light" | "system";
 
 export interface Settings {
   theme: Theme;
-  saveDir: string | null;
-  copyOnCapture: boolean;
-  openEditorOnCapture: boolean;
-  retentionDays: number | null;
+  minimizeToTray: boolean;
   launchAtLogin: boolean;
+  captureHotkey: string;
+  recordHotkey: string;
+  quickBarHotkey: string;
+  quickBarHotkeyEnabled: boolean;
+  clipboardAfterCapture: boolean;
+  autoOpenEditor: boolean;
   playSound: boolean;
+  saveDirectory: string;
+  retentionDays: string;
+  saveFormat: "png" | "jpg" | "webp";
+  ocrProvider: "tesseract" | "ocrs";
+  maxOcrPages: number;
+  language: string;
 }
 
 export interface AppErrorPayload {
@@ -113,6 +122,7 @@ export interface RecordingStatus {
   format: RecordingFormat | "";
   audio: boolean;
   camera: boolean;
+  cursor: boolean;
 }
 
 export interface RecordingResult {
@@ -163,12 +173,21 @@ export interface CaptureStatus {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
-  saveDir: null,
-  copyOnCapture: true,
-  openEditorOnCapture: false,
-  retentionDays: null,
+  minimizeToTray: true,
   launchAtLogin: false,
+  captureHotkey: "Control+Alt+Command+3",
+  recordHotkey: "Control+Alt+Command+4",
+  quickBarHotkey: "Control+Alt+Command+5",
+  quickBarHotkeyEnabled: true,
+  clipboardAfterCapture: true,
+  autoOpenEditor: false,
   playSound: false,
+  saveDirectory: "",
+  retentionDays: "forever",
+  saveFormat: "png",
+  ocrProvider: "tesseract",
+  maxOcrPages: 50,
+  language: "en",
 };
 
 export interface EditorLoad {

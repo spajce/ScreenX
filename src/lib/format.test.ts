@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { fileName, formatBytes, formatDimensions, formatDuration, relativeTime } from "./format";
+import {
+  fileName,
+  formatBytes,
+  formatClock,
+  formatDimensions,
+  formatDuration,
+  relativeTime,
+} from "./format";
 
 describe("formatBytes", () => {
   it("uses binary units", () => {
@@ -49,5 +56,17 @@ describe("fileName", () => {
   it("handles both separators", () => {
     expect(fileName("/Users/me/Pictures/ScreenX/a.png")).toBe("a.png");
     expect(fileName("C:\\Users\\me\\a.png")).toBe("a.png");
+  });
+});
+
+describe("formatClock", () => {
+  const now = new Date(2026, 11, 12, 18, 30).getTime();
+
+  it("is just the time for today", () => {
+    expect(formatClock(new Date(2026, 11, 12, 0, 13).getTime(), now)).toBe("00:13");
+  });
+
+  it("carries the date for another day", () => {
+    expect(formatClock(new Date(2026, 11, 10, 9, 5).getTime(), now)).toBe("10 Dec, 09:05");
   });
 });

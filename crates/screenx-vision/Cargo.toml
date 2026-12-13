@@ -17,6 +17,10 @@ ureq = "2"
 sha2 = "0.10"
 tracing.workspace = true
 
+[dev-dependencies]
+# The live smoke test needs to decode a PNG on a machine that has the models.
+image = { version = "0.25", default-features = false, features = ["png"] }
+
 [lints.rust]
 unsafe_code = "deny"
 

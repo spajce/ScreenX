@@ -27,8 +27,8 @@ export function Switch({ checked, onCheckedChange, label, disabled, id }: Switch
     >
       <span
         className={clsx(
-          "absolute top-[2px] size-4 rounded-full bg-white shadow-sm transition-transform",
-          checked ? "translate-x-[17px]" : "translate-x-[2px]",
+          "absolute left-[2px] top-[2px] size-4 rounded-full bg-white shadow-sm transition-transform",
+          checked ? "translate-x-[16px]" : "translate-x-0",
         )}
       />
     </button>

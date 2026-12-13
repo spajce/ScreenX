@@ -39,6 +39,7 @@ Shipped in the current build (versions are pinned by `Cargo.lock`):
 | rxing                                    | 0.9.4               | Apache-2.0        | attribution only; QR encode/decode                                                                           |
 | ocrs                                     | 0.14.0              | Apache-2.0        | attribution only; OCR inference via RTen                                                                     |
 | rten                                     | 0.28.0              | Apache-2.0 OR MIT | attribution only; ONNX inference runtime                                                                     |
+| rten-tensor                              | 0.28.0              | Apache-2.0 OR MIT | attribution only; tensor type shared with the rten engine                                                    |
 | ureq / sha2                              | 2.12.1 / 0.10.9     | Apache-2.0 OR MIT | attribution only; model download + digest verification                                                       |
 | objc2 (macOS)                            | 0.6.5               | MIT               | attribution only; Vision/Core Video interop                                                                 |
 | objc2-foundation / objc2-core-graphics   | 0.3.2               | MIT               | attribution only                                                                                             |
@@ -106,8 +107,7 @@ ez-ffmpeg 0.20.0 (Apache-2.0), imageproc 0.27.0, fast_image_resize 6.2.0, photon
 
 | Model                                                    | Source license                                   | Distribution decision                 |
 | -------------------------------------------------------- | ------------------------------------------------ | ------------------------------------- |
-| silueta (background removal, ~43 MB)                     | verify at adoption; record here and in-app About | download on first use, never bundled  |
-| isnet-general-use (optional alt.)                        | verify at adoption                               | download on first use                 |
+| U²-Net-p subject matte (`u2netp.onnx`, 4.6 MB, non-macOS) | Apache-2.0 (U²-Net, Xuebin Qin)                  | download on first use with a pinned SHA-256, never bundled |
 | tesseract `tessdata_best` `eng` (and optional languages) | Apache-2.0 (verify per file)                     | bundled subset, license file included |
 | ocrs models                                              | verify at adoption                               | bundled or downloaded per size        |
 

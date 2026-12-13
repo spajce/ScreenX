@@ -1,18 +1,29 @@
 //! Subject cutouts: keep the salient foreground and make the rest transparent.
 //!
 //! On macOS this uses Vision's foreground-instance mask (the same on-device
-//! segmentation behind subject lifting), so it needs no downloaded model. Every
-//! other platform reports a clear unsupported error instead of faking a result.
+//! segmentation behind subject lifting), so it needs no downloaded model.
+//! Everywhere else it runs a small U²-Net model through RTen (see
+//! [`crate::segment`]), downloaded once on first use.
+
+use std::path::Path;
 
 use image::RgbaImage;
 use screenx_core::{Result, ScreenxError};
 
 /// Return the image with everything but detected subjects erased to alpha 0.
-pub fn remove_background(image: &RgbaImage) -> Result<RgbaImage> {
+pub fn remove_background(image: &RgbaImage, models_dir: &Path) -> Result<RgbaImage> {
     if image.width() == 0 || image.height() == 0 {
         return Err(ScreenxError::InvalidInput("image is empty".into()));
     }
-    platform::subject_cutout(image)
+    #[cfg(target_os = "macos")]
+    {
+        let _ = models_dir;
+        platform::subject_cutout(image)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        crate::segment::subject_cutout(image, models_dir)
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -140,18 +151,6 @@ mod platform {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-mod platform {
-    use image::RgbaImage;
-    use screenx_core::{Result, ScreenxError};
-
-    pub(super) fn subject_cutout(_image: &RgbaImage) -> Result<RgbaImage> {
-        Err(ScreenxError::InvalidInput(
-            "Background removal is available on macOS 14 or newer.".into(),
-        ))
-    }
-}
-
 /// Multiply each pixel's alpha by its coverage value.
 #[cfg(target_os = "macos")]
 fn apply_mask(image: &RgbaImage, coverage: &[u8]) -> RgbaImage {
@@ -184,9 +183,11 @@ mod tests {
     fn manual_cutout() {
         let input = std::env::var("CUTOUT_IN").expect("CUTOUT_IN");
         let output = std::env::var("CUTOUT_OUT").expect("CUTOUT_OUT");
+        let models = std::env::var("CUTOUT_MODELS").expect("CUTOUT_MODELS");
         let image = image::open(&input).expect("open input").to_rgba8();
         let started = std::time::Instant::now();
-        let cutout = super::remove_background(&image).expect("cutout");
+        let cutout =
+            super::remove_background(&image, std::path::Path::new(&models)).expect("cutout");
         let kept = cutout.pixels().filter(|pixel| pixel[3] > 0).count();
         println!(
             "cutout {}x{} kept {:.1}% in {:?}",

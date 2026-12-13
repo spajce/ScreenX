@@ -24,7 +24,6 @@ import {
 import {
   fileName,
   formatBytes,
-  formatClock,
   formatDimensions,
   formatDuration,
   relativeTime,
@@ -160,7 +159,7 @@ function Row({
           <span aria-hidden>·</span>
           <span>{formatBytes(item.bytes)}</span>
           <span aria-hidden>·</span>
-          <span className="font-mono">{formatClock(item.createdAt)}</span>
+          <span className="font-mono">{relativeTime(item.createdAt)}</span>
           {item.appName ? (
             <>
               <span aria-hidden>·</span>
@@ -171,9 +170,6 @@ function Row({
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="w-16 text-right text-[11.5px] text-subtle">
-          {relativeTime(item.createdAt)}
-        </span>
         <div
           className={clsx(
             "flex items-center gap-1 transition-opacity",

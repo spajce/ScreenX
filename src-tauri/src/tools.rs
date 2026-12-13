@@ -148,7 +148,8 @@ fn cutout_sync(
 ) -> Result<BackgroundCutout, AppError> {
     let source = PathBuf::from(&row.file_path);
     let image = screenx_capture::load_image(&source)?;
-    let cutout = screenx_vision::background::remove_background(&image)?;
+    let models_dir = app.state::<AppState>().paths.models_dir.clone();
+    let cutout = screenx_vision::background::remove_background(&image, &models_dir)?;
 
     let directory = destination(app, settings)?;
     std::fs::create_dir_all(&directory)

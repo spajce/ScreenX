@@ -1,4 +1,4 @@
-import { Circle, Pause, Play, Square, X } from "lucide-react";
+import { Circle, GripVertical, Pause, Play, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/bridge";
 import type { RecordingStatus } from "../../lib/types";
@@ -82,7 +82,7 @@ export function RecorderHud() {
   }, [cancel, stop, togglePause]);
 
   return (
-    <div className="h-screen w-screen p-1" data-tauri-drag-region>
+    <div className="h-screen w-screen p-1">
       <div className="flex h-full items-center gap-3 rounded-2xl border border-line/80 bg-surface px-3 shadow-[0_12px_40px_rgba(0,0,0,0.6)]">
         <span
           className={`flex size-8 shrink-0 items-center justify-center rounded-full ${
@@ -165,6 +165,14 @@ export function RecorderHud() {
         >
           <X size={14} />
         </button>
+        <span
+          data-tauri-drag-region
+          aria-hidden
+          className="-mr-1 ml-0.5 flex h-8 w-5 cursor-grab items-center justify-center rounded-full text-muted/70 active:cursor-grabbing"
+          title="Drag to move the recording bar"
+        >
+          <GripVertical size={14} />
+        </span>
       </div>
     </div>
   );

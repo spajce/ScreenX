@@ -23,11 +23,12 @@ QR, on-device OCR, image export copies, subject cutouts, and history thumbnails 
   `text-recognition.onnx` into `<appdata>/models/ocrs`, verifies pinned SHA-256 digests, and writes
   atomically; `OcrRuntime` caches the RTen engine and returns trimmed lines. Debug builds are far
   too slow for RTen — time OCR in release. Never log recognized text.
-- Background removal lives in `screenx-vision::background` and wraps Vision's
-  `VNGenerateForegroundInstanceMaskRequest` on macOS: no model download, one shot, ~0.4 s for a
-  640x480 photo. The mask is applied to alpha and the cutout is filed as `<stem> (cutout).png` with
-  a history row and thumbnail. Non-macOS returns an explicit unsupported error; the planned
-  outline-core + ONNX path (and its model manager) is still the cross-platform route.
+- Background removal lives in `screenx-vision::background`: macOS wraps Vision's
+  `VNGenerateForegroundInstanceMaskRequest` (no download, one shot, ~0.4 s for a 640x480 photo);
+  everywhere else `screenx-vision::segment` runs U²-Net-p through the RTen engine and caches
+  `u2netp.onnx` (4.6 MB, pinned digest) under `<appdata>/models/cutout`. The mask is applied to
+  alpha and the cutout is filed as `<stem> (cutout).png` with a history row and thumbnail. Debug
+  builds take ~40 s per image — time cutouts in release, and keep the command on a blocking worker.
 - History thumbnails are generated at save time by `capture::save::save_thumb` (320 px long edge,
   `screenx_capture::thumbnail`) into `<data>/thumbs/<id>.png`; the history list renders them through
   the asset protocol and falls back to a kind icon when absent. Rows saved before this landed have
@@ -81,10 +82,10 @@ backgrounds, anti-aliased). Run it in CI for the engine(s) available on that run
 - Test: round-trip encode → decode for URL/Wi-Fi/vCard/text payloads; fixtures with mirrored,
   low-contrast, and partially occluded codes.
 
-## Background removal (outline-core, silueta default)
+## Background removal (Vision on macOS, U²-Net-p everywhere else)
 
-- `screenx-vision::models` owns downloads: manifest (name, url, sha256, bytes), resumable download,
-  progress events, atomic install, offline use after first fetch.
+- `screenx-vision::models` owns downloads: manifest (name, url, sha256, bytes), atomic install,
+  offline use after first fetch. OCR and the cutout model both go through it.
 - Flow: decode → run segmentation → mask post-process (threshold 0.5, edge blur 1–2 px, optional
   matting) → composite over transparency → encode PNG → offer Copy/Save/Insert-into-editor.
 - Never block the editor: run as a job, show a preview overlay on the current image with a
@@ -92,8 +93,8 @@ backgrounds, anti-aliased). Run it in CI for the engine(s) available on that run
 - Edge cases: images > 30 MP are downscaled for inference and the alpha is upsampled; images with
   existing alpha keep their alpha; very small images (< 64 px) skip the model and return as-is.
 - License: record model license + source in `THIRD_PARTY.md` at adoption; do not bundle weights
-  unless the license allows redistribution.
-- Quality check: hair edges, thin straps, semi-transparent glass, dark-on-dark. If silueta fails
+  unless the license allows redistribution (u2netp is Apache-2.0, downloaded on first use).
+- Quality check: hair edges, thin straps, semi-transparent glass, dark-on-dark. If u2netp fails
   the glass/edge cases, expose isnet as an optional larger model rather than switching defaults.
 
 ## Color picker

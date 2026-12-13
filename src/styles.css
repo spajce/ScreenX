@@ -108,6 +108,7 @@ html.light {
 /* Capture windows paint over live content; their webview must be transparent. */
 body[data-surface="overlay"],
 body[data-surface="recorder"],
+body[data-surface="frame"],
 body[data-surface="toast"] {
   background: transparent;
 }

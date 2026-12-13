@@ -4,6 +4,7 @@ mod commands;
 mod editor;
 mod error;
 mod mp4;
+mod permissions;
 mod pin;
 mod record;
 mod recorder_audio;
@@ -18,7 +19,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tracing_subscriber::EnvFilter;
 
-use crate::capture::OverlayMode;
+use crate::capture::{HotkeyConflict, OverlayMode};
 use crate::state::AppState;
 
 fn init_tracing() {
@@ -96,15 +97,28 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
 /// Registers the capture shortcut from settings. A registration failure is
 /// reported to the UI instead of crashing or silently doing nothing.
-fn setup_hotkeys(app: &AppHandle) -> tauri::Result<()> {
+pub(crate) fn setup_hotkeys(app: &AppHandle) -> tauri::Result<()> {
     let settings = app.state::<AppState>().settings.get();
     let handle = app.clone();
     let bindings = [
-        (settings.capture_hotkey.clone(), OverlayMode::Region),
-        (settings.record_hotkey.clone(), OverlayMode::Record),
+        (
+            "capture",
+            settings.capture_hotkey.clone(),
+            OverlayMode::Region,
+        ),
+        (
+            "record",
+            settings.record_hotkey.clone(),
+            OverlayMode::Record,
+        ),
     ];
+    let mut conflicts = Vec::new();
 
-    for (accelerator, mode) in bindings {
+    if let Err(error) = app.global_shortcut().unregister_all() {
+        tracing::warn!(%error, "could not unregister old shortcuts");
+    }
+
+    for (action, accelerator, mode) in bindings {
         let handle = handle.clone();
         let registered = app.global_shortcut().on_shortcut(
             accelerator.as_str(),
@@ -121,12 +135,14 @@ fn setup_hotkeys(app: &AppHandle) -> tauri::Result<()> {
             }
             Err(error) => {
                 tracing::warn!(%error, hotkey = %accelerator, "hotkey registration failed");
-                app.state::<AppState>().capture.set_hotkey_error(format!(
-                    "{accelerator} is already used by another app. Pick a different shortcut in Settings."
-                ));
+                conflicts.push(HotkeyConflict {
+                    action: action.into(),
+                    accelerator,
+                });
             }
         }
     }
+    app.state::<AppState>().capture.set_hotkey_errors(conflicts);
     Ok(())
 }
 
@@ -339,6 +355,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let state = AppState::initialize(app.handle())?;
@@ -512,6 +532,11 @@ pub fn run() {
             tools::remove_background,
             commands::settings_get,
             commands::settings_set,
+            commands::launch_at_login_get,
+            commands::launch_at_login_set,
+            permissions::permission_status,
+            permissions::request_screen_recording,
+            permissions::open_screen_recording_settings,
             capture::begin_capture,
             record::recording_status,
             record::record_monitor,

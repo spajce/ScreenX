@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  acceleratorFromShortcutEvent,
   CAPTURE_ACCELERATOR,
   formatShortcut,
   osFamily,
@@ -45,5 +46,35 @@ describe("shortcut labels", () => {
     expect(osFamily()).toBe("win");
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)" });
     expect(osFamily()).toBe("linux");
+  });
+
+  it("turns a key press into a Tauri accelerator", () => {
+    expect(
+      acceleratorFromShortcutEvent({
+        key: "3",
+        code: "Digit3",
+        ctrlKey: true,
+        altKey: true,
+        metaKey: true,
+      }),
+    ).toBe("Control+Alt+Command+3");
+    expect(
+      acceleratorFromShortcutEvent({
+        key: "R",
+        code: "KeyR",
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+    ).toBe("Control+Shift+R");
+    expect(acceleratorFromShortcutEvent({ key: "F12", code: "F12", ctrlKey: true })).toBe(
+      "Control+F12",
+    );
+  });
+
+  it("rejects incomplete or typing-like shortcuts", () => {
+    expect(acceleratorFromShortcutEvent({ key: "Control", ctrlKey: true })).toBeNull();
+    expect(acceleratorFromShortcutEvent({ key: "A", code: "KeyA" })).toBeNull();
+    expect(acceleratorFromShortcutEvent({ key: "A", code: "KeyA", shiftKey: true })).toBeNull();
+    expect(acceleratorFromShortcutEvent({ key: "Escape", metaKey: true })).toBeNull();
   });
 });

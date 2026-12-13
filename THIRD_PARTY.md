@@ -24,6 +24,7 @@ Shipped in the current build (versions are pinned by `Cargo.lock`):
 | Component                                | Version             | License           | Obligation                                                                                                   |
 | ---------------------------------------- | ------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------ |
 | Tauri                                    | 2.13.0              | Apache-2.0 OR MIT | attribution only                                                                                             |
+| tauri-plugin-autostart                   | 2.7.0               | Apache-2.0 OR MIT | attribution only; launch at login (auto-launch 0.6.1, MIT, on macOS)                                         |
 | tauri-plugin-clipboard-manager           | 2.5.0               | Apache-2.0 OR MIT | attribution only                                                                                             |
 | tauri-plugin-dialog                      | 2.9.0               | Apache-2.0 OR MIT | attribution only                                                                                             |
 | tauri-plugin-fs (transitive via dialog)  | 2.8.0               | Apache-2.0 OR MIT | attribution only                                                                                             |

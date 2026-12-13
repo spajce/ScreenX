@@ -32,6 +32,7 @@ screenx-store = { path = "../crates/screenx-store" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", features = ["tray-icon", "image-png", "macos-private-api", "protocol-asset"] }
+tauri-plugin-autostart = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"

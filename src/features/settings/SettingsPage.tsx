@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  RefreshCw,
   ExternalLink,
   Folder,
   Info,
@@ -10,15 +11,22 @@ import {
   Check,
 } from "lucide-react";
 import { api, AppError } from "../../lib/bridge";
-import { shortcutParts } from "../../lib/keys";
-import type { AppInfo, Settings, Theme } from "../../lib/types";
+import { CAPTURE_ACCELERATOR, RECORD_ACCELERATOR } from "../../lib/keys";
+import type {
+  AppInfo,
+  CaptureStatus,
+  HotkeyConflict,
+  PermissionStatus,
+  Settings,
+  Theme,
+} from "../../lib/types";
 import { DEFAULT_SETTINGS } from "../../lib/types";
 import { applyTheme } from "../../lib/theme";
 import { Button } from "../../components/ui/Button";
-import { Kbd } from "../../components/ui/Kbd";
 import { Row, Section } from "../../components/ui/Section";
 import { Segmented } from "../../components/ui/Segmented";
 import { Switch } from "../../components/ui/Switch";
+import { HotkeyField } from "./HotkeyField";
 
 const THEME_OPTIONS: ReadonlyArray<{ value: Theme; label: string }> = [
   { value: "dark", label: "Dark" },
@@ -33,10 +41,23 @@ const RETENTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "90", label: "90 days" },
 ];
 
-export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
+export function SettingsPage({
+  appInfo,
+  onHotkeyStatus,
+}: {
+  appInfo: AppInfo | null;
+  onHotkeyStatus?: (status: CaptureStatus) => void;
+}) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [savedTick, setSavedTick] = useState(0);
+  const [conflicts, setConflicts] = useState<HotkeyConflict[]>([]);
+  const [permission, setPermission] = useState<PermissionStatus | null>(null);
+  const [permissionBusy, setPermissionBusy] = useState(false);
+  const [permissionError, setPermissionError] = useState<string | null>(null);
+  const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
+  const [launchBusy, setLaunchBusy] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const skipSave = useRef(true);
 
   useEffect(() => {
@@ -48,16 +69,35 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
         setSettings({ ...DEFAULT_SETTINGS, ...loaded });
         applyTheme(loaded.theme);
         skipSave.current = true;
+        void api
+          .captureStatus()
+          .then((status) => {
+            setConflicts(status.hotkeyConflicts);
+            onHotkeyStatus?.(status);
+          })
+          .catch(() => undefined);
+        void api
+          .launchAtLogin()
+          .then(setLaunchAtLogin)
+          .catch(() => undefined);
+        void api
+          .permissionStatus()
+          .then(setPermission)
+          .catch(() => undefined);
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
-          setError(cause instanceof AppError ? cause : new AppError({ code: "UNKNOWN", message: String(cause) }));
+          setError(
+            cause instanceof AppError
+              ? cause
+              : new AppError({ code: "UNKNOWN", message: String(cause) }),
+          );
         }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onHotkeyStatus]);
 
   useEffect(() => {
     if (!settings) return;
@@ -69,19 +109,79 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
     const timer = window.setTimeout(() => {
       api
         .setSettings(settings)
-        .then(() => {
+        .then(async () => {
           setSavedTick((tick) => tick + 1);
           setError(null);
+          const status = await api.captureStatus().catch(() => null);
+          if (status) {
+            setConflicts(status.hotkeyConflicts);
+            onHotkeyStatus?.(status);
+          }
         })
         .catch((cause: unknown) => {
-          setError(cause instanceof AppError ? cause : new AppError({ code: "UNKNOWN", message: String(cause) }));
+          setError(
+            cause instanceof AppError
+              ? cause
+              : new AppError({ code: "UNKNOWN", message: String(cause) }),
+          );
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [settings]);
+  }, [settings, onHotkeyStatus]);
 
   function update(patch: Partial<Settings>) {
+    setSavedTick(0);
     setSettings((current) => (current ? { ...current, ...patch } : current));
+  }
+
+  async function toggleLaunchAtLogin(enabled: boolean) {
+    setLaunchBusy(true);
+    setLaunchError(null);
+    try {
+      const actual = await api.setLaunchAtLogin(enabled);
+      setLaunchAtLogin(actual);
+      update({ launchAtLogin: actual });
+      if (actual !== enabled) {
+        setLaunchError("The system did not confirm the change.");
+      }
+    } catch (cause) {
+      setLaunchError(cause instanceof AppError ? cause.message : String(cause));
+    } finally {
+      setLaunchBusy(false);
+    }
+  }
+
+  async function refreshPermission() {
+    setPermissionBusy(true);
+    setPermissionError(null);
+    try {
+      setPermission(await api.permissionStatus());
+    } catch (cause) {
+      setPermissionError(cause instanceof AppError ? cause.message : String(cause));
+    } finally {
+      setPermissionBusy(false);
+    }
+  }
+
+  async function requestPermission() {
+    setPermissionBusy(true);
+    setPermissionError(null);
+    try {
+      setPermission(await api.requestScreenRecording());
+    } catch (cause) {
+      setPermissionError(cause instanceof AppError ? cause.message : String(cause));
+    } finally {
+      setPermissionBusy(false);
+    }
+  }
+
+  async function openPermissionSettings() {
+    setPermissionError(null);
+    try {
+      await api.openScreenRecordingSettings();
+    } catch (cause) {
+      setPermissionError(cause instanceof AppError ? cause.message : String(cause));
+    }
   }
 
   if (error) {
@@ -105,7 +205,9 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
       <header className="mb-4 flex items-end justify-between">
         <div>
           <h1 className="text-[17px] font-semibold tracking-[-0.02em]">Settings</h1>
-          <p className="mt-0.5 text-[12px] text-muted">Stored locally. Nothing leaves this machine.</p>
+          <p className="mt-0.5 text-[12px] text-muted">
+            Stored locally. Nothing leaves this machine.
+          </p>
         </div>
         <span className="flex items-center gap-1.5 text-[11.5px] text-subtle" aria-live="polite">
           {savedTick > 0 ? (
@@ -150,6 +252,22 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
           </Row>
         </Section>
 
+        <Section title="Startup" description="How ScreenX starts with your computer.">
+          <Row label="Launch at login" hint="Starts ScreenX when you sign in.">
+            <Switch
+              label="Launch at login"
+              checked={launchAtLogin ?? settings.launchAtLogin}
+              disabled={launchBusy}
+              onCheckedChange={(checked) => void toggleLaunchAtLogin(checked)}
+            />
+          </Row>
+          {launchError ? (
+            <p role="status" className="px-4 py-2 text-[11.5px] text-danger">
+              {launchError}
+            </p>
+          ) : null}
+        </Section>
+
         <Section title="Appearance">
           <Row label="Theme" hint="Dark is the shipping default.">
             <Segmented
@@ -161,7 +279,10 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
           </Row>
         </Section>
 
-        <Section title="History" description="Older captures move to the trash, never disappear silently.">
+        <Section
+          title="History"
+          description="Older captures move to the trash, never disappear silently."
+        >
           <Row label="Retention" hint="Applies to saved files, not pinned items.">
             <select
               aria-label="Retention period"
@@ -179,46 +300,117 @@ export function SettingsPage({ appInfo }: { appInfo: AppInfo | null }) {
               ))}
             </select>
           </Row>
-          <Row label="Launch at login" hint="Arrives with the autostart plugin.">
-            <Switch
-              label="Launch at login"
-              checked={settings.launchAtLogin}
-              disabled
-              onCheckedChange={(checked) => update({ launchAtLogin: checked })}
+        </Section>
+
+        {permission?.platform === "macos" ? (
+          <Section
+            title="Permissions"
+            description="macOS asks for screen recording access once; ScreenX cannot capture without it."
+          >
+            <Row
+              label="Screen Recording"
+              hint={
+                permission.screenRecording === "granted"
+                  ? "On. Captures can read the screen."
+                  : "Off. Turn it on, then quit and reopen ScreenX."
+              }
+            >
+              <span
+                className={
+                  permission.screenRecording === "granted"
+                    ? "text-[12px] text-ok"
+                    : "text-[12px] text-warn"
+                }
+              >
+                {permission.screenRecording === "granted" ? "On" : "Off"}
+              </span>
+              <Button
+                size="sm"
+                disabled={permissionBusy || permission.screenRecording === "granted"}
+                onClick={() => void requestPermission()}
+              >
+                {permissionBusy ? "Checking…" : "Request access"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void openPermissionSettings()}>
+                Open Settings
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="Recheck screen recording permission"
+                title="Recheck"
+                onClick={() => void refreshPermission()}
+              >
+                <RefreshCw className="size-3.5" aria-hidden />
+              </Button>
+            </Row>
+            {permissionError ? (
+              <p role="status" className="px-4 py-2 text-[11.5px] text-danger">
+                {permissionError}
+              </p>
+            ) : null}
+          </Section>
+        ) : null}
+
+        <Section
+          title="Capture"
+          description="Global shortcuts. If another app already owns one, ScreenX leaves it unbound."
+        >
+          {conflicts.length > 0 ? (
+            <div
+              role="alert"
+              className="border-b border-danger/25 bg-danger/10 px-4 py-2.5 text-[11.5px]"
+            >
+              {conflicts.map((conflict) => (
+                <p key={conflict.action}>
+                  {conflict.accelerator} is already used by another app. Choose a different shortcut
+                  below; ScreenX will not take it from the other app.
+                </p>
+              ))}
+            </div>
+          ) : null}
+          <Row label="Region" hint="Drag, release, copied.">
+            <HotkeyField
+              label="Region"
+              accelerator={settings.captureHotkey}
+              defaultAccelerator={CAPTURE_ACCELERATOR}
+              conflict={conflicts.find((conflict) => conflict.action === "capture")}
+              onChange={(captureHotkey) => update({ captureHotkey })}
+            />
+          </Row>
+          <Row label="Record a region" hint="Saves a GIF, up to 10 seconds.">
+            <HotkeyField
+              label="Record"
+              accelerator={settings.recordHotkey}
+              defaultAccelerator={RECORD_ACCELERATOR}
+              conflict={conflicts.find((conflict) => conflict.action === "record")}
+              onChange={(recordHotkey) => update({ recordHotkey })}
             />
           </Row>
         </Section>
 
-        <Section title="Capture" description="Global shortcuts; conflicts are detected before they are saved.">
-          <Row label="Region" hint="Drag, release, copied.">
-            <span className="flex items-center gap-1">
-              {shortcutParts(settings.captureHotkey).map((part) => (
-                <Kbd key={part}>{part}</Kbd>
-              ))}
-            </span>
-          </Row>
-          <Row label="Record a region" hint="Saves a GIF, up to 10 seconds.">
-            <span className="flex items-center gap-1">
-              {shortcutParts(settings.recordHotkey).map((part) => (
-                <Kbd key={part}>{part}</Kbd>
-              ))}
-            </span>
-          </Row>
-        </Section>
-
         <Section title="About">
-          <Row label="ScreenX" hint={appInfo ? `v${appInfo.version} · ${appInfo.os} ${appInfo.arch}` : "Desktop"}>
+          <Row
+            label="ScreenX"
+            hint={appInfo ? `v${appInfo.version} · ${appInfo.os} ${appInfo.arch}` : "Desktop"}
+          >
             <span className="flex items-center gap-1.5 text-[11.5px] text-subtle">
               <Info className="size-3.5" aria-hidden />
               Desktop
             </span>
           </Row>
           <Row label="Data folder" hint="Captures, thumbnails, drafts, models, logs.">
-            <code className="max-w-[280px] truncate font-mono text-[11.5px] text-muted" title={appInfo?.dataDir}>
+            <code
+              className="max-w-[280px] truncate font-mono text-[11.5px] text-muted"
+              title={appInfo?.dataDir}
+            >
               {appInfo?.dataDir ?? "—"}
             </code>
           </Row>
-          <Row label="Privacy" hint="No cloud, no analytics, no telemetry — network is used only for model downloads.">
+          <Row
+            label="Privacy"
+            hint="No cloud, no analytics, no telemetry — network is used only for model downloads."
+          >
             <Shield className="size-4 text-subtle" aria-hidden />
           </Row>
           <Row label="Licenses" hint="MIT OR Apache-2.0; third-party notices ship with the app.">

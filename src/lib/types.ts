@@ -67,6 +67,7 @@ export type Theme = "dark" | "light" | "system";
 
 export interface Settings {
   theme: Theme;
+  onboarded: boolean;
   minimizeToTray: boolean;
   launchAtLogin: boolean;
   captureHotkey: string;
@@ -169,10 +170,24 @@ export interface ToastPayload {
 
 export interface CaptureStatus {
   hotkeyError: string | null;
+  hotkeyConflicts: HotkeyConflict[];
+}
+
+export interface HotkeyConflict {
+  action: "capture" | "record";
+  accelerator: string;
+}
+
+export type ScreenRecordingPermission = "granted" | "off" | "notRequired";
+
+export interface PermissionStatus {
+  screenRecording: ScreenRecordingPermission;
+  platform: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
+  onboarded: false,
   minimizeToTray: true,
   launchAtLogin: false,
   captureHotkey: "Control+Alt+Command+3",

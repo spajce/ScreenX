@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct Settings {
     pub theme: String,
+    pub onboarded: bool,
     pub minimize_to_tray: bool,
     pub launch_at_login: bool,
     pub capture_hotkey: String,
@@ -31,6 +32,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: "dark".into(),
+            onboarded: false,
             minimize_to_tray: true,
             launch_at_login: false,
             capture_hotkey: "Control+Alt+Command+3".into(),
@@ -105,7 +107,19 @@ impl SettingsStore {
         let settings = if path.exists() {
             match std::fs::read_to_string(&path) {
                 Ok(raw) => match serde_json::from_str::<Settings>(&raw) {
-                    Ok(settings) if settings.validate().is_ok() => settings,
+                    Ok(mut settings) if settings.validate().is_ok() => {
+                        // Files written before onboarding existed belong to
+                        // people who already know the app; do not interrupt
+                        // them with a first-run flow after an upgrade.
+                        let has_onboarded = serde_json::from_str::<serde_json::Value>(&raw)
+                            .ok()
+                            .and_then(|value| value.get("onboarded").cloned())
+                            .is_some();
+                        if !has_onboarded {
+                            settings.onboarded = true;
+                        }
+                        settings
+                    }
                     Ok(invalid) => {
                         tracing::warn!(
                             path = %path.display(),
@@ -194,6 +208,36 @@ mod tests {
     #[test]
     fn defaults_are_valid() {
         Settings::default().validate().expect("defaults valid");
+    }
+
+    #[test]
+    fn defaults_include_onboarding() {
+        assert!(!Settings::default().onboarded);
+    }
+
+    #[test]
+    fn older_settings_files_skip_onboarding_after_upgrade() {
+        let legacy = serde_json::json!({
+            "theme": "light",
+            "captureHotkey": "Control+Alt+Command+3"
+        });
+        let parsed: Settings = serde_json::from_value(legacy).expect("legacy settings parse");
+        assert!(!parsed.onboarded);
+        assert_eq!(parsed.theme, "light");
+
+        let path = temp_path("legacy-onboarding");
+        std::fs::write(
+            &path,
+            serde_json::json!({
+                "theme": "light",
+                "captureHotkey": "Control+Alt+Command+3"
+            })
+            .to_string(),
+        )
+        .expect("write legacy settings");
+        let store = SettingsStore::load(path.clone()).expect("load legacy settings");
+        assert!(store.get().onboarded);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

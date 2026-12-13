@@ -16,8 +16,12 @@ eyes can check.
 | 6 | Cursor at a window edge during drag | Snap indicator appears at 6 px; snapped rect matches the edge |
 | 7 | Hold during selection and type dims in the HUD | Exact size applied |
 | 8 | Run 50 captures in a row | No leaked overlay windows; memory stable |
-| 9 | Deny screen-recording permission, then capture | Onboarding card names the setting and deep-links; retry works after enabling without restart |
+| 9 | Deny screen-recording permission, then capture | Onboarding names the setting, offers Request access and Open System Settings; after enabling and restarting, Check again reports On |
 | 10 | Hotkey while another app is fullscreen | Overlay appears above it; Space-to-toggle excluded from typing |
+| 11 | Delete `settings.json`, launch, then choose Skip setup | Onboarding appears once; History follows the skip; relaunch does not show it again |
+| 12 | Toggle Launch at login on, then off | Login item appears, starts the app at login, and is removed on toggle-off |
+| 13 | Set the same chord for Region and Record | Banner and both settings rows name the chord and say it is unbound; change one to a free chord and the warning clears without restart |
+| 14 | In the hotkey field, press a bare key or Escape | Inline error/help appears; the saved shortcut is unchanged |
 
 ## Editor (M2)
 

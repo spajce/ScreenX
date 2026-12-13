@@ -366,6 +366,8 @@ pub fn start(
     // in display coordinates, so it must not be applied to that target. A
     // whole-display recording is the display itself, and its monitor bounds
     // are absolute screen coordinates, which a per-display backend rejects.
+    // Region selections arrive relative to the monitor's own frame (the overlay
+    // window covers exactly that monitor), which is what the backends crop.
     let crop = (window.is_none() && mode != CaptureMode::Monitor).then_some(CaptureRect {
         x: rect.x,
         y: rect.y,
@@ -513,7 +515,15 @@ pub fn start(
     open_hud(&app, &monitor)
         .map_err(|error| ScreenxError::Other(format!("open recorder HUD: {error}")))?;
     if mode == CaptureMode::Region {
-        open_frame(&app, &rect)
+        // The selection is relative to the monitor's own frame; the guide
+        // window lives in desktop coordinates, so it moves onto that monitor.
+        let frame_rect = screenx_core::Rect {
+            x: monitor.x + rect.x,
+            y: monitor.y + rect.y,
+            width: rect.width,
+            height: rect.height,
+        };
+        open_frame(&app, &frame_rect)
             .map_err(|error| ScreenxError::Other(format!("open record frame: {error}")))?;
     }
     tracing::info!(path = %path.display(), width, height, format = format_label(format), "recording started");

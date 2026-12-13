@@ -16,7 +16,7 @@
 - The recording HUD is wide enough to show capture formats without truncation.
 - Onboarding no longer dead-ends when the initial permission check fails.
 - The global shortcut banner clears after Settings saves a working shortcut.
-- Traffic-light and recorder-guide behavior on macOS.
+- Recorder HUD focus, frameless window focus, and pinned captures above full-screen spaces on macOS.
 
 ### Notes
 

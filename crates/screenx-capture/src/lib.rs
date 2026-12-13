@@ -20,4 +20,4 @@ pub use monitor::{MonitorInfo, list_monitors};
 pub use transform::{
     OutputFormat, encode as encode_image, fit_to_edge, load as load_image, thumbnail,
 };
-pub use window::{WindowInfo, capture_window, list_windows};
+pub use window::{WindowGrabber, WindowInfo, capture_window, list_windows};

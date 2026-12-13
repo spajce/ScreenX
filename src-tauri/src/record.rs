@@ -534,10 +534,18 @@ fn open_hud(app: &AppHandle, monitor: &MonitorInfo) -> tauri::Result<()> {
     if let Some(existing) = app.get_webview_window(HUD_LABEL) {
         let _ = existing.close();
     }
-    let width = 384.0_f64;
+    let width = 460.0_f64;
     let height = 72.0_f64;
     let x = monitor.x as f64 + f64::from(monitor.width) - width - 24.0;
     let y = (monitor.y + monitor.height as i32) as f64 - height - 110.0;
+    // Focusing the bar on macOS activates ScreenX and takes the menu bar away
+    // from the app being recorded. It is safe to focus when the user started
+    // the recording from ScreenX itself; a capture hotkey from another app must
+    // leave that app frontmost. A click still focuses it (accept-first-mouse).
+    let app_active = app
+        .webview_windows()
+        .values()
+        .any(|window| window.is_focused().unwrap_or(false));
     WebviewWindowBuilder::new(
         app,
         HUD_LABEL,
@@ -551,7 +559,8 @@ fn open_hud(app: &AppHandle, monitor: &MonitorInfo) -> tauri::Result<()> {
     .resizable(false)
     .always_on_top(true)
     .skip_taskbar(true)
-    .focused(true)
+    .focused(cfg!(not(target_os = "macos")) || app_active)
+    .accept_first_mouse(true)
     .build()?;
     if let Some(window) = app.get_webview_window(HUD_LABEL) {
         // The bar names the area and the footer lives next to the recording, so
@@ -617,7 +626,17 @@ fn exclude_from_capture(window: &tauri::WebviewWindow) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn exclude_from_capture(window: &tauri::WebviewWindow) {
+    // Window-server content protection maps to NSWindowSharingType::None,
+    // which removes the window from ScreenCaptureKit's display stream. It also
+    // hides it from ordinary screenshots, which is the intended behavior.
+    if let Err(error) = window.set_content_protected(true) {
+        tracing::warn!(%error, "could not exclude recorder window from capture");
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn exclude_from_capture(_window: &tauri::WebviewWindow) {}
 
 #[allow(clippy::too_many_arguments)]
@@ -703,6 +722,14 @@ fn record_loop(
         }
     } else {
         None
+    };
+
+    // Hold one window handle for the whole recording: re-listing every window
+    // for each frame is the difference between a smooth window capture and a
+    // slideshow on macOS.
+    let window_grabber = match window {
+        Some(window_id) => Some(screenx_capture::WindowGrabber::new(window_id)?),
+        None => None,
     };
 
     // Keep stdio slots early so we can drop stdin before waiting on the child.
@@ -814,11 +841,12 @@ fn record_loop(
             // This follows the window's content even when it is partly covered,
             // which is the point of a window capture over a region capture.
             if let Some(window_id) = window
+                && let Some(grabber) = window_grabber.as_ref()
                 && !paused.load(Ordering::Relaxed)
                 && last_window_grab.is_none_or(|at| at.elapsed() >= frame_duration)
             {
                 last_window_grab = Some(Instant::now());
-                match screenx_capture::capture_window(window_id) {
+                match grabber.grab() {
                     Ok(image) => {
                         window_misses = 0;
                         let (raw_width, raw_height, raw_rgba) =

@@ -306,40 +306,6 @@ fn maybe_start_capture(app: &AppHandle) {
             }
         });
     }
-    let record_window = std::env::var("SCREENX_RECORD_WINDOW")
-        .ok()
-        .and_then(|value| value.parse::<u32>().ok());
-    if let Some(window_id) = record_window {
-        {
-            let handle = app.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_secs(2));
-                match tauri::async_runtime::block_on(record::record_window(
-                    handle.clone(),
-                    window_id,
-                )) {
-                    Ok(status) => tracing::info!(
-                        width = status.width,
-                        height = status.height,
-                        "window recording started"
-                    ),
-                    Err(error) => {
-                        tracing::warn!(%error, "window recording failed");
-                        return;
-                    }
-                }
-                let secs = std::env::var("SCREENX_RECORD_SECS")
-                    .ok()
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .unwrap_or(3);
-                std::thread::sleep(std::time::Duration::from_secs(secs.max(1)));
-                match tauri::async_runtime::block_on(record::recording_stop(handle.clone())) {
-                    Ok(result) => tracing::info!(path = %result.path, "window recording stopped"),
-                    Err(error) => tracing::warn!(%error, "window recording stop failed"),
-                }
-            });
-        }
-    }
     if std::env::var_os("SCREENX_CAPTURE_ON_START").is_none() {
         return;
     }

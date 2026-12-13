@@ -201,15 +201,23 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return { hotkeyError: null } as T;
     case "toast_payload":
       return null as T;
-    case "recording_status":
+    case "recording_status": {
+      // `#recorder=1` stands in for a live bar; `?audio=1` keeps the pill on.
+      const hud = window.location.hash.includes("recorder");
+      const audio = new URLSearchParams(window.location.search).get("audio") === "1";
       return {
-        active: false,
+        active: hud,
         paused: false,
-        elapsedMs: 0,
-        frames: 0,
-        width: 0,
-        height: 0,
+        elapsedMs: hud ? 12_000 : 0,
+        frames: hud ? 360 : 0,
+        width: hud ? 1280 : 0,
+        height: hud ? 720 : 0,
+        format: hud ? "mp4" : "",
+        audio: hud && audio,
+        camera: false,
+        cursor: hud,
       } as T;
+    }
     case "recording_pause":
     case "recording_stop":
     case "recording_cancel":

@@ -121,7 +121,7 @@ struct Active {
     stop: Arc<AtomicBool>,
     cancel: Arc<AtomicBool>,
     frames: Arc<AtomicU64>,
-    audio: bool,
+    audio: Arc<AtomicBool>,
     camera: bool,
     cursor: bool,
     done: Arc<Mutex<Option<Outcome>>>,
@@ -156,7 +156,7 @@ impl RecordingRuntime {
                 width: active.width,
                 height: active.height,
                 format: format_label(active.format).to_string(),
-                audio: active.audio,
+                audio: active.audio.load(Ordering::Relaxed),
                 camera: active.camera,
                 cursor: active.cursor,
             },
@@ -315,6 +315,10 @@ pub fn start(
     let worker_format = format;
     let worker_ffmpeg = ffmpeg;
     let worker_audio = audio;
+    // Cleared when the endpoint refuses the session, so the HUD can say the
+    // recording is going out silent instead of claiming sound.
+    let audio_live = Arc::new(AtomicBool::new(audio));
+    let worker_audio_live = audio_live.clone();
     let worker_camera = camera;
     let worker_cursor = cursor;
     // Window recordings are grabbed through xcap per frame, but the pinray
@@ -342,6 +346,7 @@ pub fn start(
                 worker_format,
                 worker_ffmpeg.clone(),
                 worker_audio,
+                worker_audio_live,
                 worker_camera,
                 worker_cursor,
                 worker_stop.clone(),
@@ -454,7 +459,7 @@ pub fn start(
             stop,
             cancel,
             frames,
-            audio,
+            audio: audio_live,
             camera,
             cursor,
             done,
@@ -496,6 +501,9 @@ fn open_hud(app: &AppHandle, monitor: &MonitorInfo) -> tauri::Result<()> {
     .focused(true)
     .build()?;
     if let Some(window) = app.get_webview_window(HUD_LABEL) {
+        // The bar names the area and the footer lives next to the recording, so
+        // it must never end up inside the file.
+        exclude_from_capture(&window);
         tracing::debug!(
             ?width,
             ?height,
@@ -568,6 +576,7 @@ fn record_loop(
     format: RecordingFormat,
     ffmpeg: Option<PathBuf>,
     audio: bool,
+    audio_live: Arc<AtomicBool>,
     camera: bool,
     cursor: bool,
     stop: Arc<AtomicBool>,
@@ -617,6 +626,7 @@ fn record_loop(
         Ok(session) => session,
         Err(error) if audio => {
             tracing::warn!(%error, "system audio refused; recording without it");
+            audio_live.store(false, Ordering::Relaxed);
             build(false)?
         }
         Err(error) => return Err(error),

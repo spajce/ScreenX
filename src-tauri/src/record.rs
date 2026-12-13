@@ -8,7 +8,7 @@
 //! available as an explicit short-clip option.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -21,6 +21,7 @@ use screenx_capture::MonitorInfo;
 use screenx_core::{Result, ScreenxError};
 use screenx_record::{
     GIF_MAX_DURATION_SECS, GIF_MAX_EDGE, GifWriter, RecordingFormat, crop_and_scale, fit_rgba,
+    trim_to_even,
 };
 use screenx_store::{CaptureKind, CaptureMode, NewCapture};
 use serde::Serialize;
@@ -67,6 +68,22 @@ fn even_dims(width: u32, height: u32) -> (u32, u32) {
     ((width & !1).max(2), (height & !1).max(2))
 }
 
+/// MP4 encoders only take even dimensions. Frames that land on an odd pixel
+/// grid (window grabs at fractional DPI scaling, odd region sizes) are cropped
+/// by one pixel rather than scaled: Media Foundation, VideoToolbox and NVENC
+/// all exit at the first frame otherwise, which closes the encoder's stdin and
+/// surfaces as `The pipe has been ended`.
+fn trim_frame(
+    frame: screenx_record::ScaledFrame,
+    format: RecordingFormat,
+) -> screenx_record::ScaledFrame {
+    if format == RecordingFormat::Mp4 {
+        trim_to_even(frame)
+    } else {
+        frame
+    }
+}
+
 /// Live state for the HUD. Elapsed time excludes paused spans.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,8 +128,11 @@ enum Outcome {
 }
 
 struct Active {
-    width: u32,
-    height: u32,
+    /// The encoder's real frame size, updated by the worker with the first
+    /// frame it keeps: window grabs and the requested rectangle rarely share
+    /// exactly the same pixel grid.
+    width: Arc<AtomicU32>,
+    height: Arc<AtomicU32>,
     format: RecordingFormat,
     started: Instant,
     paused_at: Option<Instant>,
@@ -153,8 +173,8 @@ impl RecordingRuntime {
                 paused: active.paused.load(Ordering::Relaxed),
                 elapsed_ms: self.elapsed(active).as_millis() as u64,
                 frames: active.frames.load(Ordering::Relaxed),
-                width: active.width,
-                height: active.height,
+                width: active.width.load(Ordering::Relaxed),
+                height: active.height.load(Ordering::Relaxed),
                 format: format_label(active.format).to_string(),
                 audio: active.audio.load(Ordering::Relaxed),
                 camera: active.camera,
@@ -253,16 +273,29 @@ fn output_path(
 }
 
 fn display_target(monitor: &MonitorInfo) -> VideoCaptureTarget {
-    let matching = pinray::enumerate_sources().ok().and_then(|sources| {
-        sources.into_iter().find_map(|source| match source {
-            pinray::CaptureSource::Display(display)
-                if display.width == monitor.width && display.height == monitor.height =>
-            {
-                Some(display.id)
+    let sources = pinray::enumerate_sources().unwrap_or_default();
+    // Source ids carry the platform display name, which is also what the
+    // monitor list reports. Matching the name keeps two displays of the same
+    // resolution apart; the size fallback only covers platforms that do not
+    // name their displays.
+    let matching = sources
+        .iter()
+        .find_map(|source| match source {
+            pinray::CaptureSource::Display(display) if display.name == monitor.name => {
+                Some(display.id.clone())
             }
             _ => None,
         })
-    });
+        .or_else(|| {
+            sources.iter().find_map(|source| match source {
+                pinray::CaptureSource::Display(display)
+                    if display.width == monitor.width && display.height == monitor.height =>
+                {
+                    Some(display.id.clone())
+                }
+                _ => None,
+            })
+        });
     VideoCaptureTarget::Display(matching.unwrap_or_else(|| SourceId::new("auto")))
 }
 
@@ -304,6 +337,8 @@ pub fn start(
     let cancel = Arc::new(AtomicBool::new(false));
     let frames = Arc::new(AtomicU64::new(0));
     let done = Arc::new(Mutex::new(None));
+    let width_cell = Arc::new(AtomicU32::new(width));
+    let height_cell = Arc::new(AtomicU32::new(height));
 
     let worker_app = app.clone();
     let worker_stop = stop.clone();
@@ -311,6 +346,8 @@ pub fn start(
     let worker_paused = paused.clone();
     let worker_frames = frames.clone();
     let worker_done = done.clone();
+    let worker_width = width_cell.clone();
+    let worker_height = height_cell.clone();
     let worker_path = path.clone();
     let worker_format = format;
     let worker_ffmpeg = ffmpeg;
@@ -326,8 +363,10 @@ pub fn start(
     // system audio alongside a display stream.
     let target = display_target(&monitor);
     // Window frames already arrive cropped to the window; a crop rectangle is
-    // in display coordinates, so it must not be applied to that target.
-    let crop = window.is_none().then_some(CaptureRect {
+    // in display coordinates, so it must not be applied to that target. A
+    // whole-display recording is the display itself, and its monitor bounds
+    // are absolute screen coordinates, which a per-display backend rejects.
+    let crop = (window.is_none() && mode != CaptureMode::Monitor).then_some(CaptureRect {
         x: rect.x,
         y: rect.y,
         width: rect.width,
@@ -349,6 +388,8 @@ pub fn start(
                 worker_audio_live,
                 worker_camera,
                 worker_cursor,
+                &worker_width,
+                &worker_height,
                 worker_stop.clone(),
                 worker_cancel.clone(),
                 worker_paused.clone(),
@@ -360,6 +401,8 @@ pub fn start(
                     let bytes = saved.1;
                     let frames = saved.2;
                     let file = worker_path.clone();
+                    let width = worker_width.load(Ordering::Relaxed);
+                    let height = worker_height.load(Ordering::Relaxed);
                     if worker_cancel.load(Ordering::Relaxed) {
                         let _ = std::fs::remove_file(&file);
                         Outcome::Cancelled
@@ -449,8 +492,8 @@ pub fn start(
     {
         let mut guard = state.recording.active.lock().expect("recording lock");
         *guard = Some(Active {
-            width,
-            height,
+            width: width_cell.clone(),
+            height: height_cell.clone(),
             format,
             started: Instant::now(),
             paused_at: None,
@@ -579,6 +622,8 @@ fn record_loop(
     audio_live: Arc<AtomicBool>,
     camera: bool,
     cursor: bool,
+    width_cell: &Arc<AtomicU32>,
+    height_cell: &Arc<AtomicU32>,
     stop: Arc<AtomicBool>,
     cancel: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
@@ -731,6 +776,9 @@ fn record_loop(
                         {
                             crate::camera::composite_bubble(&mut scaled, &bubble);
                         }
+                        scaled = trim_frame(scaled, format);
+                        width_cell.store(scaled.width, Ordering::Relaxed);
+                        height_cell.store(scaled.height, Ordering::Relaxed);
                         last_rgba = Some((scaled.rgba, scaled.width, scaled.height));
                     }
                 }
@@ -772,6 +820,9 @@ fn record_loop(
                                 {
                                     crate::camera::composite_bubble(&mut scaled, &bubble);
                                 }
+                                scaled = trim_frame(scaled, format);
+                                width_cell.store(scaled.width, Ordering::Relaxed);
+                                height_cell.store(scaled.height, Ordering::Relaxed);
                                 last_rgba = Some((scaled.rgba, scaled.width, scaled.height));
                             }
                             Err(error) => tracing::warn!(%error, "could not scale window frame"),
@@ -944,7 +995,7 @@ pub async fn record_monitor(
 ) -> std::result::Result<RecordingStatus, crate::error::AppError> {
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        crate::capture::close(&handle);
+        crate::capture::close_and_release(&handle);
         let monitors = screenx_capture::list_monitors().map_err(crate::error::AppError::from)?;
         let monitor = monitor_id
             .and_then(|id| monitors.iter().find(|monitor| monitor.id == id).cloned())
@@ -1039,7 +1090,7 @@ pub async fn record_window(
 ) -> std::result::Result<RecordingStatus, AppError> {
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        crate::capture::close(&handle);
+        crate::capture::close_and_release(&handle);
         let windows = screenx_capture::list_windows(std::process::id()).map_err(AppError::from)?;
         let window = windows
             .into_iter()

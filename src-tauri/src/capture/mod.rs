@@ -8,9 +8,19 @@ mod clipboard;
 mod overlay;
 
 pub(crate) use clipboard::copy_image;
-pub(crate) use overlay::close;
 pub(crate) use overlay::show_toast;
 pub(crate) mod save;
+
+/// Closes any open overlay and drops the capture session it was showing.
+///
+/// Recording entry points that skip the overlay's commit — the tray, the
+/// overlay's own Display button, the window picker — must call this instead of
+/// [`close`]: closing the windows alone leaves the slot `Open`, and every later
+/// capture then fails with `CAPTURE_BUSY`.
+pub(crate) fn close_and_release(app: &AppHandle) {
+    overlay::close(app);
+    let _ = app.state::<AppState>().capture.take();
+}
 
 use std::collections::HashMap;
 use std::path::PathBuf;

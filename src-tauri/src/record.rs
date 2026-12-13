@@ -715,15 +715,6 @@ fn record_loop(
                         // deliver frames already clipped to the recording area;
                         // cropping those a second time walks off the frame.
                         let area = recording_area(frame.width, frame.height, crop);
-                        tracing::debug!(
-                            crop_x = area.x,
-                            crop_y = area.y,
-                            crop_w = area.width,
-                            crop_h = area.height,
-                            frame_w = frame.width,
-                            frame_h = frame.height,
-                            "recorder frame"
-                        );
                         let mut scaled = crop_and_scale(&frame, area, max_edge)?;
                         if let Some(feed) = &camera_feed
                             && let Some(bubble) = feed.latest()

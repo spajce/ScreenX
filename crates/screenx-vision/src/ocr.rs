@@ -3,7 +3,6 @@
 //! The two ONNX models are downloaded once into the app's data directory,
 //! verified against pinned SHA-256 digests, and reused offline afterwards.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -11,7 +10,6 @@ use image::RgbaImage;
 use ocrs::{ImageSource, OcrEngine, OcrEngineParams};
 use rten::Model;
 use screenx_core::{Result, ScreenxError};
-use sha2::{Digest, Sha256};
 
 const DETECTION_URL: &str = "https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.onnx";
 const RECOGNITION_URL: &str =
@@ -38,64 +36,12 @@ pub fn ensure_models(dir: &Path) -> Result<OcrModels> {
         .map_err(|error| ScreenxError::Storage(format!("create {}: {error}", dir.display())))?;
     let detection = dir.join("text-detection.onnx");
     let recognition = dir.join("text-recognition.onnx");
-    fetch_verified(DETECTION_URL, &detection, DETECTION_SHA)?;
-    fetch_verified(RECOGNITION_URL, &recognition, RECOGNITION_SHA)?;
+    crate::models::fetch_verified(DETECTION_URL, &detection, DETECTION_SHA)?;
+    crate::models::fetch_verified(RECOGNITION_URL, &recognition, RECOGNITION_SHA)?;
     Ok(OcrModels {
         detection,
         recognition,
     })
-}
-
-fn fetch_verified(url: &str, path: &Path, digest: &str) -> Result<()> {
-    if path.exists() && file_digest(path)?.as_deref() == Some(digest) {
-        return Ok(());
-    }
-
-    tracing::info!(url, path = %path.display(), "downloading OCR model");
-    let response = ureq::get(url)
-        .call()
-        .map_err(|error| ScreenxError::Storage(format!("download {url}: {error}")))?;
-    let mut bytes = Vec::new();
-    response
-        .into_reader()
-        .read_to_end(&mut bytes)
-        .map_err(|error| ScreenxError::Storage(format!("read {url}: {error}")))?;
-
-    let actual = hex(&Sha256::digest(&bytes));
-    if actual != digest {
-        return Err(ScreenxError::Storage(format!(
-            "OCR model {url} has digest {actual}, expected {digest}"
-        )));
-    }
-
-    let temporary = path.with_extension("onnx.part");
-    std::fs::write(&temporary, &bytes).map_err(|error| {
-        ScreenxError::Storage(format!("write {}: {error}", temporary.display()))
-    })?;
-    std::fs::rename(&temporary, path)
-        .map_err(|error| ScreenxError::Storage(format!("install {}: {error}", path.display())))?;
-    Ok(())
-}
-
-fn file_digest(path: &Path) -> Result<Option<String>> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(hex(&Sha256::digest(&bytes)))),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(ScreenxError::Storage(format!(
-            "read {}: {error}",
-            path.display()
-        ))),
-    }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let mut text = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        text.push(DIGITS[(byte >> 4) as usize] as char);
-        text.push(DIGITS[(byte & 0x0f) as usize] as char);
-    }
-    text
 }
 
 /// A lazily initialized OCR engine bound to one model directory. Runs on a
@@ -153,15 +99,5 @@ impl OcrRuntime {
                 text: line.to_string(),
             })
             .collect())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::hex;
-
-    #[test]
-    fn hex_digest_format() {
-        assert_eq!(hex(&[0x00, 0xab, 0xff]), "00abff");
     }
 }

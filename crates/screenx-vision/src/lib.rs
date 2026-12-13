@@ -1,6 +1,8 @@
 pub mod background;
+mod models;
 pub mod ocr;
 pub mod qr;
+pub mod segment;
 
 pub use ocr::{OcrLine, OcrModels, OcrRuntime, ensure_models};
 pub use qr::{QrDetection, generate as generate_qr, scan as scan_qr};

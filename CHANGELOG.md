@@ -17,6 +17,7 @@
 - Onboarding no longer dead-ends when the initial permission check fails.
 - The global shortcut banner clears after Settings saves a working shortcut.
 - Recorder HUD focus, frameless window focus, and pinned captures above full-screen spaces on macOS.
+- Title-bar content clears the macOS traffic lights.
 
 ### Notes
 

@@ -12,10 +12,14 @@ interface TitleBarProps {
 }
 
 export function TitleBar({ query, onCapture, captureDisabled }: TitleBarProps) {
+  const mac = typeof navigator !== "undefined" && /Macintosh/.test(navigator.userAgent);
   return (
     <header
       data-tauri-drag-region="deep"
-      className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-canvas/80 px-4 backdrop-blur"
+      className={clsx(
+        "flex h-11 shrink-0 items-center gap-3 border-b border-line bg-canvas/80 pr-4 backdrop-blur",
+        mac ? "pl-[82px]" : "pl-4",
+      )}
     >
       <div data-tauri-drag-region className="flex items-center gap-2">
         <span className="text-[12.5px] font-semibold tracking-[-0.01em]">ScreenX</span>

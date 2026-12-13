@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { History, Settings as SettingsIcon, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { osFamily } from "../../lib/keys";
 import type { Page } from "../../lib/types";
 
 const NAV: ReadonlyArray<{ id: Page; label: string; icon: LucideIcon }> = [
@@ -10,10 +11,16 @@ const NAV: ReadonlyArray<{ id: Page; label: string; icon: LucideIcon }> = [
 ];
 
 export function Rail({ page, onNavigate }: { page: Page; onNavigate: (page: Page) => void }) {
+  // The macOS overlay title bar puts the traffic lights inside the rail's
+  // top-left corner, so the logo starts below them.
+  const mac = osFamily() === "mac";
   return (
     <nav
       aria-label="Primary"
-      className="flex w-16 shrink-0 flex-col items-center gap-1 border-r border-line bg-canvas px-2 py-3"
+      className={clsx(
+        "flex w-16 shrink-0 flex-col items-center gap-1 border-r border-line bg-canvas px-2",
+        mac ? "pb-3 pt-[52px]" : "py-3",
+      )}
     >
       <div
         className="mb-2 flex size-9 items-center justify-center rounded-[10px] bg-accent font-sans text-[13px] font-bold text-accent-ink"

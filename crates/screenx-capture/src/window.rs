@@ -91,17 +91,33 @@ fn window_scale(x: i32, y: i32, width: u32, height: u32) -> f32 {
 /// Fails with [`ScreenxError::NotFound`] when the window is gone, which the
 /// recorder treats as "stop recording, the window closed".
 pub fn capture_window(window_id: u32) -> Result<RasterImage> {
-    let windows = xcap::Window::all()
-        .map_err(|error| ScreenxError::Capture(format!("window list failed: {error}")))?;
+    WindowGrabber::new(window_id)?.grab()
+}
 
-    let window = windows
-        .into_iter()
-        .find(|window| window.id().is_ok_and(|id| id == window_id))
-        .ok_or(ScreenxError::NotFound)?;
+/// A reused window handle for recording, so a capture loop does not list every
+/// window on the system for each frame.
+pub struct WindowGrabber {
+    window: Window,
+}
 
-    let image = window
-        .capture_image()
-        .map_err(|error| ScreenxError::Capture(format!("window capture failed: {error}")))?;
+impl WindowGrabber {
+    pub fn new(window_id: u32) -> Result<Self> {
+        let windows = xcap::Window::all()
+            .map_err(|error| ScreenxError::Capture(format!("window list failed: {error}")))?;
 
-    RasterImage::new(image.width(), image.height(), image.into_raw())
+        let window = windows
+            .into_iter()
+            .find(|window| window.id().is_ok_and(|id| id == window_id))
+            .ok_or(ScreenxError::NotFound)?;
+        Ok(Self { window })
+    }
+
+    pub fn grab(&self) -> Result<RasterImage> {
+        let image = self
+            .window
+            .capture_image()
+            .map_err(|error| ScreenxError::Capture(format!("window capture failed: {error}")))?;
+
+        RasterImage::new(image.width(), image.height(), image.into_raw())
+    }
 }

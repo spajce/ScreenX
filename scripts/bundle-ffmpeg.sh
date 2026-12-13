@@ -18,7 +18,16 @@ mkdir -p "$DEST"
 # The repository keeps this directory with a keep file so tauri-build can
 # resolve the macOS resource list before a build has been staged.
 rm -f "$DEST/.gitkeep"
-install -m 755 "$SOURCE/bin/ffmpeg" "$DEST/ffmpeg"
+# The app cache can point back at the staged sidecar (for example after a
+# developer runs the bundle script once and the cache is symlinked to it).
+# install(1) fails with "same file" in that case, so compare the resolved
+# paths and leave the already-correct binary in place.
+source_bin="$(cd "$(dirname "$SOURCE/bin/ffmpeg")" && pwd -P)/$(basename "$SOURCE/bin/ffmpeg")"
+if [[ -e "$DEST/ffmpeg" && "$source_bin" -ef "$DEST/ffmpeg" ]]; then
+  echo "bundle-ffmpeg: sidecar already staged at $DEST/ffmpeg"
+else
+  install -m 755 "$SOURCE/bin/ffmpeg" "$DEST/ffmpeg"
+fi
 
 license=""
 for candidate in "$SOURCE/COPYING.LGPLv2.1" "$ROOT/vendor/ffmpeg/COPYING.LGPLv2.1"; do

@@ -123,16 +123,25 @@ pub(crate) fn open_pin(app: &AppHandle, capture_id: &str) -> Result<PinPayload, 
         })
         .unwrap_or((x, y));
 
-    WebviewWindowBuilder::new(app, label_for(capture_id), WebviewUrl::App(route.into()))
-        .title("ScreenX Pin")
-        .inner_size(pin.logical_width, pin.logical_height)
-        .position(x, y)
-        .decorations(false)
-        .shadow(true)
-        .resizable(true)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .min_inner_size(pin.logical_width.min(MIN_LOGICAL_WIDTH), 48.0)
+    let builder =
+        WebviewWindowBuilder::new(app, label_for(capture_id), WebviewUrl::App(route.into()))
+            .title("ScreenX Pin")
+            .inner_size(pin.logical_width, pin.logical_height)
+            .position(x, y)
+            .decorations(false)
+            .shadow(true)
+            .resizable(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .min_inner_size(pin.logical_width.min(MIN_LOGICAL_WIDTH), 48.0);
+    // Pins are meant to float above the desktop; on macOS that includes every
+    // Space, not just the one they were opened on.
+    let builder = if cfg!(target_os = "macos") {
+        builder.visible_on_all_workspaces(true)
+    } else {
+        builder
+    };
+    builder
         .build()
         .map_err(|error| AppError::other(format!("Could not open the pin: {error}")))?;
 

@@ -4,6 +4,7 @@ import type {
   CaptureSummary,
   HistoryQuery,
   MonitorInfo,
+  PermissionStatus,
   Settings,
 } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
@@ -198,7 +199,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         message: "Pinned windows run in the desktop app.",
       });
     case "capture_status":
-      return { hotkeyError: null } as T;
+      return { hotkeyError: null, hotkeyConflicts: [] } as T;
     case "toast_payload":
       return null as T;
     case "recording_status": {
@@ -243,6 +244,26 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "settings_set": {
       const next = (args?.settings ?? {}) as Settings;
       return writeSettings({ ...DEFAULT_SETTINGS, ...next }) as T;
+    }
+    case "permission_status":
+      return {
+        screenRecording: "granted",
+        platform: "macos",
+      } satisfies PermissionStatus as T;
+    case "request_screen_recording":
+      return {
+        screenRecording: "granted",
+        platform: "macos",
+      } satisfies PermissionStatus as T;
+    case "open_screen_recording_settings":
+      return undefined as T;
+    case "launch_at_login_get":
+      return readSettings().launchAtLogin as T;
+    case "launch_at_login_set": {
+      const current = readSettings();
+      const enabled = Boolean(args?.enabled);
+      writeSettings({ ...current, launchAtLogin: enabled });
+      return enabled as T;
     }
     default:
       return fail({

@@ -101,7 +101,7 @@ pub struct CaptureRuntime {
     slot: Mutex<Slot>,
     last_regions: Mutex<HashMap<u32, Rect>>,
     toast: Mutex<Option<ToastPayload>>,
-    hotkey_error: Mutex<Option<String>>,
+    hotkey_errors: Mutex<Vec<HotkeyConflict>>,
 }
 
 impl Default for CaptureRuntime {
@@ -110,7 +110,7 @@ impl Default for CaptureRuntime {
             slot: Mutex::new(Slot::Idle),
             last_regions: Mutex::new(HashMap::new()),
             toast: Mutex::new(None),
-            hotkey_error: Mutex::new(None),
+            hotkey_errors: Mutex::new(Vec::new()),
         }
     }
 }
@@ -184,24 +184,33 @@ impl CaptureRuntime {
         self.toast.lock().ok().and_then(|toast| toast.clone())
     }
 
-    pub fn set_hotkey_error(&self, error: String) {
-        if let Ok(mut slot) = self.hotkey_error.lock() {
-            *slot = Some(error);
+    pub fn set_hotkey_errors(&self, errors: Vec<HotkeyConflict>) {
+        if let Ok(mut slot) = self.hotkey_errors.lock() {
+            *slot = errors;
         }
     }
 
-    fn hotkey_error(&self) -> Option<String> {
-        self.hotkey_error
+    fn hotkey_errors(&self) -> Vec<HotkeyConflict> {
+        self.hotkey_errors
             .lock()
             .ok()
-            .and_then(|error| error.clone())
+            .map(|errors| errors.clone())
+            .unwrap_or_default()
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyConflict {
+    pub action: String,
+    pub accelerator: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureStatus {
     pub hotkey_error: Option<String>,
+    pub hotkey_conflicts: Vec<HotkeyConflict>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -936,8 +945,15 @@ pub fn toast_payload(state: State<'_, AppState>) -> Option<ToastPayload> {
 
 #[tauri::command]
 pub fn capture_status(state: State<'_, AppState>) -> CaptureStatus {
+    let conflicts = state.capture.hotkey_errors();
     CaptureStatus {
-        hotkey_error: state.capture.hotkey_error(),
+        hotkey_error: conflicts.first().map(|conflict| {
+            format!(
+                "{} is already used by another app. Pick a different shortcut in Settings.",
+                conflict.accelerator
+            )
+        }),
+        hotkey_conflicts: conflicts,
     }
 }
 

@@ -76,3 +76,79 @@ export function formatShortcut(accelerator: string, os: OsFamily = osFamily()): 
   const parts = shortcutParts(accelerator, os);
   return os === "mac" ? parts.join("") : parts.join("+");
 }
+
+export interface ShortcutEvent {
+  key: string;
+  code?: string;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  shiftKey?: boolean;
+  metaKey?: boolean;
+}
+
+const SYMBOL_KEYS: Record<string, string> = {
+  "`": "Backquote",
+  "\\": "Backslash",
+  "[": "BracketLeft",
+  "]": "BracketRight",
+  ",": "Comma",
+  "=": "Equal",
+  "-": "Minus",
+  ".": "Period",
+  "'": "Quote",
+  ";": "Semicolon",
+  "/": "Slash",
+  " ": "Space",
+};
+
+function keyName(event: ShortcutEvent): string | null {
+  const code = event.code ?? "";
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^F([1-9]|1[0-2])$/.test(code)) return code;
+
+  if (/^[a-z]$/i.test(event.key)) return event.key.toUpperCase();
+  if (/^[0-9]$/.test(event.key)) return event.key;
+  if (/^F([1-9]|1[0-2])$/.test(event.key)) return event.key;
+  if (
+    [
+      "Enter",
+      "Tab",
+      "Backspace",
+      "Delete",
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+      "Home",
+      "End",
+      "PageUp",
+      "PageDown",
+      "Insert",
+    ].includes(event.key)
+  ) {
+    return event.key;
+  }
+  return SYMBOL_KEYS[event.key] ?? null;
+}
+
+/**
+ * Converts a keydown into a global-shortcut accelerator. Returns null for
+ * modifier-only presses, Escape, and combinations that would swallow ordinary
+ * typing (Shift is not enough on its own).
+ */
+export function acceleratorFromShortcutEvent(event: ShortcutEvent): string | null {
+  if (event.key === "Escape") return null;
+  const key = keyName(event);
+  if (!key) return null;
+
+  const modifiers: string[] = [];
+  if (event.ctrlKey) modifiers.push("Control");
+  if (event.altKey) modifiers.push("Alt");
+  if (event.shiftKey) modifiers.push("Shift");
+  if (event.metaKey) modifiers.push("Command");
+
+  const hasCommandModifier = Boolean(event.ctrlKey || event.altKey || event.metaKey);
+  if (!hasCommandModifier) return null;
+  return [...modifiers, key].join("+");
+}

@@ -1,5 +1,39 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const key = "screenx.settings.preview";
+    if (!localStorage.getItem(key)) {
+      localStorage.setItem(key, JSON.stringify({ onboarded: true }));
+    }
+  });
+});
+
+test("first run shows onboarding and remembers the skip", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("onboarding-seeded")) {
+      sessionStorage.setItem("onboarding-seeded", "1");
+      localStorage.setItem("screenx.settings.preview", JSON.stringify({ onboarded: false }));
+    }
+  });
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { name: "Access" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip setup" }).first().click();
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const raw = localStorage.getItem("screenx.settings.preview");
+        return raw ? (JSON.parse(raw) as { onboarded?: boolean }).onboarded : null;
+      }),
+    )
+    .toBe(true);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+});
+
 test("history loads the mocked library and filters", async ({ page }) => {
   await page.goto("/");
 

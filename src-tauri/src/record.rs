@@ -995,7 +995,7 @@ pub async fn record_monitor(
 ) -> std::result::Result<RecordingStatus, crate::error::AppError> {
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        crate::capture::close(&handle);
+        crate::capture::close_and_release(&handle);
         let monitors = screenx_capture::list_monitors().map_err(crate::error::AppError::from)?;
         let monitor = monitor_id
             .and_then(|id| monitors.iter().find(|monitor| monitor.id == id).cloned())
@@ -1090,7 +1090,7 @@ pub async fn record_window(
 ) -> std::result::Result<RecordingStatus, AppError> {
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        crate::capture::close(&handle);
+        crate::capture::close_and_release(&handle);
         let windows = screenx_capture::list_windows(std::process::id()).map_err(AppError::from)?;
         let window = windows
             .into_iter()

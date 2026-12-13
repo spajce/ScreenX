@@ -4911,7 +4911,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "screenx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4940,7 +4940,7 @@ dependencies = [
 
 [[package]]
 name = "screenx-annotate"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "screenx-core",
@@ -4950,7 +4950,7 @@ dependencies = [
 
 [[package]]
 name = "screenx-capture"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "screenx-core",
@@ -4961,7 +4961,7 @@ dependencies = [
 
 [[package]]
 name = "screenx-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -4969,7 +4969,7 @@ dependencies = [
 
 [[package]]
 name = "screenx-record"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gif 0.14.2",
  "image",
@@ -4980,7 +4980,7 @@ dependencies = [
 
 [[package]]
 name = "screenx-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rusqlite",
  "screenx-core",
@@ -4989,7 +4989,7 @@ dependencies = [
 
 [[package]]
 name = "screenx-vision"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "objc2",

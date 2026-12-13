@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.2.0 (alpha) - 2026-12-14
+
+### Added
+
+- First-run setup for screen recording access, launch at login, and global shortcuts.
+- In-app hotkey recorder with modifier support, duplicate-binding detection, and conflict recovery.
+- Screen Recording and Launch at Login controls in Settings, including a shortcut to macOS Privacy settings.
+- Platform-neutral copy on shared capture and recording surfaces.
+
+### Fixed
+
+- Recorder HUD and frame overlays stay out of macOS ScreenCaptureKit recordings.
+- The HUD, recording frame, and pins no longer take focus from the app being recorded.
+- The recording HUD is wide enough to show capture formats without truncation.
+- Onboarding no longer dead-ends when the initial permission check fails.
+- The global shortcut banner clears after Settings saves a working shortcut.
+- Traffic-light and recorder-guide behavior on macOS.
+
+### Notes
+
+- macOS arm64 alpha build for local QA. Windows and Linux packaging, universal binaries,
+  and the full release matrix are not part of this cut.

@@ -423,7 +423,10 @@ pub fn start(
                     }
                 }
                 Ok(None) => Outcome::Cancelled,
-                Err(error) => Outcome::Failed(error.to_string()),
+                Err(error) => {
+                    tracing::warn!(%error, "recording failed");
+                    Outcome::Failed(error.to_string())
+                }
             };
             if matches!(outcome, Outcome::Cancelled | Outcome::Failed(_)) {
                 let _ = std::fs::remove_file(&worker_path);
@@ -573,36 +576,51 @@ fn record_loop(
     frames: Arc<AtomicU64>,
     window: Option<u32>,
 ) -> Result<Option<(PathBuf, u64, u64)>> {
-    let mut builder = CaptureSession::builder()
-        .video_target(display)
-        .crop_rect(crop)
-        .frame_rate(Some(format.frame_rate()))
-        .pixel_format(PixelFormat::Bgra8888)
-        // Windows display capture only draws the pointer through the WGC
-        // backend; the DXGI path ignores the request.
-        .cursor_mode(if cursor {
-            CursorMode::Embedded
-        } else {
-            CursorMode::Hidden
-        })
-        // Audio shares this queue with video; a slow frame conversion must not
-        // drop system-audio packets, so keep a deep buffer.
-        .queue_depth(256);
-    if audio {
-        builder = builder.audio(AudioCapture::SystemMix);
-    }
-    #[cfg(windows)]
-    if cursor {
-        // The DXGI backend cannot draw the pointer, so asking for it has to
-        // move display capture onto WGC as well.
-        builder = builder.backend_preference(pinray::BackendPreference::WindowsWgc);
-    }
-    let mut session = builder
-        .build()
-        .map_err(|error| ScreenxError::Capture(format!("start recorder: {error}")))?;
-    session
-        .start()
-        .map_err(|error| ScreenxError::Capture(format!("start recorder: {error}")))?;
+    let build = |with_audio: bool| -> Result<CaptureSession> {
+        let mut builder = CaptureSession::builder()
+            .video_target(display.clone())
+            .crop_rect(crop)
+            .frame_rate(Some(format.frame_rate()))
+            .pixel_format(PixelFormat::Bgra8888)
+            // Windows display capture only draws the pointer through the WGC
+            // backend; the DXGI path ignores the request.
+            .cursor_mode(if cursor {
+                CursorMode::Embedded
+            } else {
+                CursorMode::Hidden
+            })
+            // Audio shares this queue with video; a slow frame conversion must
+            // not drop system-audio packets, so keep a deep buffer.
+            //
+            // WGC turns the same number into frame-pool buffers, and the pool
+            // rejects anything near this size ("The parameter is incorrect"),
+            // so the pointer path gets a small pool instead.
+            .queue_depth(if cursor { 4 } else { 256 });
+        if with_audio {
+            builder = builder.audio(AudioCapture::SystemMix);
+        }
+        #[cfg(windows)]
+        if cursor {
+            // The DXGI backend cannot draw the pointer, so asking for it has to
+            // move display capture onto WGC as well.
+            builder = builder.backend_preference(pinray::BackendPreference::WindowsWgc);
+        }
+        let mut session = builder
+            .build()
+            .map_err(|error| ScreenxError::Capture(format!("start recorder: {error}")))?;
+        session
+            .start()
+            .map_err(|error| ScreenxError::Capture(format!("start recorder: {error}")))?;
+        Ok(session)
+    };
+    let mut session = match build(audio) {
+        Ok(session) => session,
+        Err(error) if audio => {
+            tracing::warn!(%error, "system audio refused; recording without it");
+            build(false)?
+        }
+        Err(error) => return Err(error),
+    };
 
     let camera_feed = if camera {
         match ffmpeg.as_deref() {

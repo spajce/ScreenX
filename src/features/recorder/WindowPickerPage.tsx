@@ -49,7 +49,7 @@ export function WindowPickerPage() {
     <div className="flex h-screen flex-col bg-surface text-fg">
       <header
         className="flex items-center gap-3 border-b border-line px-5 py-4"
-        data-tauri-drag-region
+        data-tauri-drag-region="deep"
       >
         <span className="grid size-8 place-items-center rounded-lg bg-accent/15 text-accent">
           <AppWindow size={16} aria-hidden />

@@ -14,7 +14,7 @@ interface TitleBarProps {
 export function TitleBar({ query, onCapture, captureDisabled }: TitleBarProps) {
   return (
     <header
-      data-tauri-drag-region
+      data-tauri-drag-region="deep"
       className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-canvas/80 px-4 backdrop-blur"
     >
       <div data-tauri-drag-region className="flex items-center gap-2">

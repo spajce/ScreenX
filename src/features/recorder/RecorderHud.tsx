@@ -1,6 +1,7 @@
 import { Circle, GripVertical, Pause, Play, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../../lib/bridge";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { api, inTauri } from "../../lib/bridge";
 import type { RecordingStatus } from "../../lib/types";
 
 function elapsed(ms: number) {
@@ -32,6 +33,12 @@ export function RecorderHud() {
       alive = false;
       window.clearInterval(timer);
     };
+  }, []);
+
+  const startDrag = useCallback((event: React.PointerEvent) => {
+    if (event.button !== 0 || !inTauri()) return;
+    event.preventDefault();
+    void getCurrentWindow().startDragging();
   }, []);
 
   const stop = useCallback(() => {
@@ -166,7 +173,7 @@ export function RecorderHud() {
           <X size={14} />
         </button>
         <span
-          data-tauri-drag-region
+          onPointerDown={startDrag}
           aria-hidden
           className="-mr-1 ml-0.5 flex h-8 w-5 cursor-grab items-center justify-center rounded-full text-muted/70 active:cursor-grabbing"
           title="Drag to move the recording bar"

@@ -160,6 +160,10 @@ export default function App() {
     api.beginCapture("region").catch((reason: unknown) => setBanner(toPayload(reason)));
   }, []);
 
+  const startRecord = useCallback(() => {
+    api.beginCapture("record").catch((reason: unknown) => setBanner(toPayload(reason)));
+  }, []);
+
   const showOnboarding = settings !== null && !settings.onboarded && !onboardingDismissed;
   const activeBanner = banner ?? hotkeyBanner;
   const navigate = useCallback(
@@ -174,7 +178,12 @@ export default function App() {
     <div className="flex h-full min-h-0 bg-canvas text-fg">
       <Rail page={page} onNavigate={navigate} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TitleBar query={SUBTITLE} onCapture={startCapture} captureDisabled={!inTauri()} />
+        <TitleBar
+          query={SUBTITLE}
+          onCapture={startCapture}
+          onRecord={startRecord}
+          captureDisabled={!inTauri()}
+        />
         {activeBanner ? (
           <Banner
             banner={activeBanner}

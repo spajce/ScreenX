@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Camera } from "lucide-react";
+import { Camera, Video } from "lucide-react";
 import { inTauri } from "../../lib/bridge";
 import { CAPTURE_ACCELERATOR, formatShortcut, shortcutParts } from "../../lib/keys";
 import { Button } from "../../components/ui/Button";
@@ -8,10 +8,11 @@ import { Kbd } from "../../components/ui/Kbd";
 interface TitleBarProps {
   query: string;
   onCapture: () => void;
+  onRecord: () => void;
   captureDisabled: boolean;
 }
 
-export function TitleBar({ query, onCapture, captureDisabled }: TitleBarProps) {
+export function TitleBar({ query, onCapture, onRecord, captureDisabled }: TitleBarProps) {
   const mac = typeof navigator !== "undefined" && /Macintosh/.test(navigator.userAgent);
   return (
     <header
@@ -58,6 +59,21 @@ export function TitleBar({ query, onCapture, captureDisabled }: TitleBarProps) {
           className={clsx("gap-1.5")}
         >
           Capture
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={captureDisabled}
+          onClick={onRecord}
+          title={
+            captureDisabled
+              ? "Recording runs in the desktop window (pnpm tauri dev)"
+              : "Record a region"
+          }
+          leading={<Video className="size-3.5" aria-hidden />}
+          className={clsx("gap-1.5")}
+        >
+          Record
         </Button>
       </div>
     </header>

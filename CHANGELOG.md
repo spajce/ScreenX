@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1 (alpha) - 2026-12-14
+
+### Fixed
+
+- Recording now fails with an actionable permission error instead of silence when
+  Screen Recording is off, and every capture entry point asks macOS for access first.
+- Tray recording and window-picker failures are shown in the main window instead of
+  being written only to the log.
+- The title bar has a visible Record button next to Capture.
+
 ## 0.2.0 (alpha) - 2026-12-14
 
 ### Added

@@ -360,6 +360,7 @@ fn auto_record(app: &AppHandle) {
 }
 
 fn run_begin(app: &AppHandle, mode: OverlayMode) -> ScreenxResult<()> {
+    crate::permissions::ensure_screen_recording()?;
     let state = app.state::<AppState>();
     state.capture.try_start()?;
     let outcome = prepare(app, &state, mode);
@@ -656,12 +657,15 @@ fn finish(
     Ok(result)
 }
 
-fn report_error(app: &AppHandle, error: ScreenxError) {
-    let payload = AppError::from(error);
+pub(crate) fn report_app_error(app: &AppHandle, payload: AppError) {
     let _ = app.emit_to("main", "capture://error", payload.clone());
     if payload.code == "CAPTURE_PERMISSION_DENIED" {
         crate::show_main(app);
     }
+}
+
+fn report_error(app: &AppHandle, error: ScreenxError) {
+    report_app_error(app, AppError::from(error));
 }
 
 // ---------------------------------------------------------------------------

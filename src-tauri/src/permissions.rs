@@ -1,6 +1,19 @@
+use screenx_core::ScreenxError;
 use serde::Serialize;
 
 use crate::error::AppError;
+
+/// Returns an error unless macOS has granted Screen Recording to this app.
+/// Asking here keeps every capture entry point (hotkey, tray, overlay, window
+/// picker) on the same path: the OS prompt appears, then the UI gets an
+/// actionable permission error instead of a generic capture failure.
+pub fn ensure_screen_recording() -> Result<(), ScreenxError> {
+    #[cfg(target_os = "macos")]
+    if !unsafe { CGPreflightScreenCaptureAccess() } && !unsafe { CGRequestScreenCaptureAccess() } {
+        return Err(ScreenxError::PermissionDenied);
+    }
+    Ok(())
+}
 
 /// The part of the system permission state the UI can act on. `off` covers
 /// both "never asked" and "denied" because macOS does not distinguish them

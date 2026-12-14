@@ -43,6 +43,8 @@ eyes can check.
 | 2 | Pause/resume three times | One file; no gap artifacts beyond the paused span |
 | 3 | Stop at exactly 10 s in GIF mode | ≤ 10 s GIF, ≤ 800 px long edge, loops in a browser |
 | 4 | Display sleep mid-recording | Recording stops cleanly; partial file is playable |
+| 5 | With Screen Recording off, click Record in the title bar | macOS asks for access (or the main window explains how to enable it); no empty HUD or silent failure |
+| 6 | With Screen Recording on, use Record, tray Record monitor, and tray Record window | Each starts a clip and appears in History |
 
 ## Tools (M4)
 

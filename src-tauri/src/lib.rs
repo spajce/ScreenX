@@ -75,15 +75,18 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "record" => capture::begin(app.clone(), OverlayMode::Record),
             "record-monitor" => {
                 let handle = app.clone();
+                let report = app.clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(error) = record::record_monitor(handle, None).await {
                         tracing::warn!(%error, "record monitor failed");
+                        capture::report_app_error(&report, error);
                     }
                 });
             }
             "record-window" => {
                 if let Err(error) = record::open_window_picker(app) {
                     tracing::warn!(%error, "window picker failed");
+                    capture::report_app_error(app, error);
                 }
             }
             "open" => show_main(app),

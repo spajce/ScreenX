@@ -313,6 +313,7 @@ pub fn start(
     mode: CaptureMode,
     window: Option<u32>,
 ) -> Result<RecordingStatus> {
+    crate::permissions::ensure_screen_recording()?;
     let state = app.state::<AppState>();
     if state.recording.is_busy() {
         return Err(ScreenxError::Busy);
@@ -1180,6 +1181,7 @@ pub async fn record_window(
 
 /// Opens (or focuses) the window picker.
 pub fn open_window_picker(app: &AppHandle) -> std::result::Result<(), AppError> {
+    crate::permissions::ensure_screen_recording()?;
     if let Some(window) = app.get_webview_window("windows") {
         let _ = window.show();
         let _ = window.set_focus();

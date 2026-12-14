@@ -45,7 +45,7 @@ impl From<ScreenxError> for AppError {
     fn from(error: ScreenxError) -> Self {
         let hint = match &error {
             ScreenxError::PermissionDenied => Some(
-                "Open System Settings → Privacy & Security → Screen Recording and switch ScreenX on, then try again.",
+                "Switch ScreenX on in System Settings → Privacy & Security → Screen Recording, then try again (macOS may ask you to restart ScreenX).",
             ),
             ScreenxError::Capture(_) => {
                 Some("Make sure the display is connected and no other capture is in progress.")

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 (alpha) - 2026-12-15
+
+### Fixed
+
+- Region recordings on macOS now capture exactly the dragged selection. ScreenCaptureKit
+  expects its source rectangle in logical points, so passing the Retina pixel crop there
+  selected a shifted area; the full display frame is now cropped by the recorder instead.
+
 ## 0.2.1 (alpha) - 2026-12-14
 
 ### Fixed

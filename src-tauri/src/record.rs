@@ -260,6 +260,24 @@ fn recording_area(width: u32, height: u32, crop: Option<CaptureRect>) -> Capture
         })
 }
 
+/// Crop rectangle for the pinray session itself.
+///
+/// ScreenCaptureKit's `sourceRect` is in logical points while the crop we pass
+/// is in physical pixels. Handing it a Retina crop makes SCK select the wrong
+/// area and scale it into the full display output. Let the frame loop crop the
+/// full display frame instead; Windows display backends still crop in-session.
+fn session_crop(crop: Option<CaptureRect>) -> Option<CaptureRect> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = crop;
+        None
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        crop
+    }
+}
+
 fn output_path(
     app: &AppHandle,
     settings: &crate::settings::Settings,
@@ -663,7 +681,7 @@ fn record_loop(
     let build = |with_audio: bool| -> Result<CaptureSession> {
         let mut builder = CaptureSession::builder()
             .video_target(display.clone())
-            .crop_rect(crop)
+            .crop_rect(session_crop(crop))
             .frame_rate(Some(format.frame_rate()))
             .pixel_format(PixelFormat::Bgra8888)
             // Windows display capture only draws the pointer through the WGC
@@ -1307,7 +1325,7 @@ fn wait_for_outcome(
 
 #[cfg(test)]
 mod tests {
-    use super::{even_dims, recording_area, target_size};
+    use super::{even_dims, recording_area, session_crop, target_size};
     use pinray::Rect as CaptureRect;
 
     #[test]
@@ -1357,6 +1375,21 @@ mod tests {
         assert_eq!(target_size(1470, 804, 800), (800, 438));
         assert_eq!(target_size(400, 300, 800), (400, 300));
         assert_eq!(target_size(1600, 2000, 800), (640, 800));
+    }
+
+    #[test]
+    fn session_crop_avoids_sck_pixel_rects_on_macos() {
+        let crop = Some(CaptureRect {
+            x: 600,
+            y: 500,
+            width: 800,
+            height: 600,
+        });
+        if cfg!(target_os = "macos") {
+            assert!(session_crop(crop).is_none());
+        } else {
+            assert_eq!(session_crop(crop), crop);
+        }
     }
 
     #[test]

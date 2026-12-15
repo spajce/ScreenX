@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 (alpha) - 2026-12-15
+
+### Fixed
+
+- The recording-area guide now sits exactly over the dragged region on Retina and
+  other scaled displays. The guide was positioned from physical pixels as if they
+  were logical points, so on a 2x display it appeared at twice the offset and size.
+
 ## 0.2.2 (alpha) - 2026-12-15
 
 ### Fixed

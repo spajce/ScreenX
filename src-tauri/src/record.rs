@@ -536,12 +536,7 @@ pub fn start(
     if mode == CaptureMode::Region {
         // The selection is relative to the monitor's own frame; the guide
         // window lives in desktop coordinates, so it moves onto that monitor.
-        let frame_rect = screenx_core::Rect {
-            x: monitor.x + rect.x,
-            y: monitor.y + rect.y,
-            width: rect.width,
-            height: rect.height,
-        };
+        let frame_rect = logical_frame_rect(&monitor, &rect);
         open_frame(&app, &frame_rect)
             .map_err(|error| ScreenxError::Other(format!("open record frame: {error}")))?;
     }
@@ -596,6 +591,26 @@ fn open_hud(app: &AppHandle, monitor: &MonitorInfo) -> tauri::Result<()> {
         );
     }
     Ok(())
+}
+
+/// The selection is physical pixels relative to its monitor, but Tauri places
+/// the guide window in desktop logical points. On HiDPI displays (for example
+/// a 2x Retina monitor) passing the physical rectangle straight through puts
+/// the guide at twice the position and twice the size of the recorded area.
+fn logical_frame_rect(monitor: &MonitorInfo, rect: &screenx_core::Rect) -> screenx_core::Rect {
+    let scale = if monitor.scale_factor.is_finite() && monitor.scale_factor > 0.0 {
+        f64::from(monitor.scale_factor)
+    } else {
+        1.0
+    };
+    let point = |value: i32| (f64::from(value) / scale).round() as i32;
+    let size = |value: u32| (f64::from(value) / scale).round().max(1.0) as u32;
+    screenx_core::Rect {
+        x: monitor.x + point(rect.x),
+        y: monitor.y + point(rect.y),
+        width: size(rect.width),
+        height: size(rect.height),
+    }
 }
 
 /// A click-through border around the area being recorded. The window is
@@ -1325,8 +1340,74 @@ fn wait_for_outcome(
 
 #[cfg(test)]
 mod tests {
-    use super::{even_dims, recording_area, session_crop, target_size};
+    use super::{even_dims, logical_frame_rect, recording_area, session_crop, target_size};
     use pinray::Rect as CaptureRect;
+    use screenx_capture::MonitorInfo;
+    use screenx_core::Rect;
+
+    fn monitor(x: i32, y: i32, scale_factor: f32) -> MonitorInfo {
+        MonitorInfo {
+            id: 1,
+            name: "test".into(),
+            x,
+            y,
+            width: 1470,
+            height: 956,
+            scale_factor,
+            is_primary: true,
+        }
+    }
+
+    #[test]
+    fn recording_guide_uses_logical_points_on_retina_displays() {
+        let guide = logical_frame_rect(
+            &monitor(0, 0, 2.0),
+            &Rect {
+                x: 800,
+                y: 600,
+                width: 800,
+                height: 606,
+            },
+        );
+        assert_eq!(
+            (guide.x, guide.y, guide.width, guide.height),
+            (400, 300, 400, 303)
+        );
+    }
+
+    #[test]
+    fn recording_guide_follows_monitor_origin_and_fractional_scaling() {
+        let guide = logical_frame_rect(
+            &monitor(1470, -120, 1.5),
+            &Rect {
+                x: 300,
+                y: 150,
+                width: 900,
+                height: 450,
+            },
+        );
+        assert_eq!(
+            (guide.x, guide.y, guide.width, guide.height),
+            (1670, -20, 600, 300)
+        );
+    }
+
+    #[test]
+    fn recording_guide_is_unchanged_without_scaling() {
+        let guide = logical_frame_rect(
+            &monitor(0, 0, 0.0),
+            &Rect {
+                x: 10,
+                y: 20,
+                width: 300,
+                height: 200,
+            },
+        );
+        assert_eq!(
+            (guide.x, guide.y, guide.width, guide.height),
+            (10, 20, 300, 200)
+        );
+    }
 
     #[test]
     fn a_frame_the_backend_already_cropped_is_recorded_whole() {

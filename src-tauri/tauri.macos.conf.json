@@ -4,6 +4,12 @@
     "beforeBuildCommand": "pnpm build && bash scripts/bundle-ffmpeg.sh"
   },
   "bundle": {
+    "icon": [
+      "icons/macos/32x32.png",
+      "icons/macos/128x128.png",
+      "icons/macos/128x128@2x.png",
+      "icons/macos/icon.icns"
+    ],
     "resources": {
       "resources/ffmpeg": "ffmpeg"
     }

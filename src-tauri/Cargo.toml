@@ -27,7 +27,7 @@ screenx-annotate = { path = "../crates/screenx-annotate" }
 screenx-vision = { path = "../crates/screenx-vision" }
 screenx-capture = { path = "../crates/screenx-capture" }
 screenx-core = { path = "../crates/screenx-core" }
-screenx-record = { version = "0.2.0", path = "../crates/screenx-record" }
+screenx-record = { version = "0.2.4-rc.1", path = "../crates/screenx-record" }
 screenx-store = { path = "../crates/screenx-store" }
 serde.workspace = true
 serde_json.workspace = true
@@ -41,3 +41,6 @@ tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWindow"] }

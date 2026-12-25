@@ -740,6 +740,11 @@ Floating copy above all windows (optional "always on top" per pin). Drag to move
 ### 5.9 Tray and hotkeys
 
 Tray menu: `Capture region · Capture window · Capture monitor · Fullscreen · Last region · Record screen · History · Settings · Quit` + the 5 most recent thumbs.
+On macOS the tray shows a template glyph, not the app icon: the system tints its alpha mask to
+stay legible in light and dark menu bars and against any wallpaper.
+The Dock and app switcher use a full-bleed variant of the app icon so recent macOS releases do not
+add a pale backing plate. The macOS bundle uses `src-tauri/icons/macos/` and `src-tauri/Info.plist`
+opts the app into named-icon rendering; Windows and Linux keep the original rounded icon.
 
 Defaults (chosen to avoid OS-owned chords; the wizard offers a one-click switch to system-style chords after explaining the conflict):
 

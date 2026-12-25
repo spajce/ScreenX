@@ -76,6 +76,7 @@ pub fn open(app: &AppHandle, briefs: &[OverlayBrief], mode: &str) -> tauri::Resu
         let _ = window.set_position(tauri::LogicalPosition::new(brief.x, brief.y));
         window.show()?;
         let _ = window.set_always_on_top(true);
+        place_above_system_chrome(&window);
         if let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) {
             tracing::debug!(
                 label = window.label(),
@@ -105,6 +106,29 @@ pub fn open(app: &AppHandle, briefs: &[OverlayBrief], mode: &str) -> tauri::Resu
     tracing::debug!(windows = briefs.len(), mode, "overlay opened");
     Ok(())
 }
+
+/// macOS treats the menu bar and Dock as windows above ordinary app windows
+/// and above Tauri's floating "always on top" level. Lift the frozen overlay
+/// above both so every pixel on the display can be selected and the snapshot
+/// is not interrupted by live system chrome.
+#[cfg(target_os = "macos")]
+fn place_above_system_chrome(window: &tauri::WebviewWindow) {
+    match window.ns_window() {
+        Ok(handle) => {
+            // SAFETY: `ns_window` returns the live NSWindow for this window.
+            // Overlay creation runs on the main thread, and changing the
+            // window level only affects stacking order.
+            let native: &objc2_app_kit::NSWindow = unsafe { &*handle.cast() };
+            native.setLevel(objc2_app_kit::NSScreenSaverWindowLevel);
+        }
+        Err(error) => {
+            tracing::warn!(%error, label = window.label(), "could not raise overlay above menu bar and Dock");
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn place_above_system_chrome(_window: &tauri::WebviewWindow) {}
 
 pub fn close(app: &AppHandle) {
     for window in app.webview_windows().into_values() {

@@ -1,7 +1,7 @@
 {
   "name": "screenx",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.2.4-rc.1",
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "engines": {

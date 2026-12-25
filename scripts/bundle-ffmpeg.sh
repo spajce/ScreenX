@@ -5,7 +5,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SOURCE="${FFMPEG_PREFIX:-$HOME/Library/Caches/app.screenx.desktop/tools/ffmpeg}"
+if [[ -n "${FFMPEG_PREFIX:-}" ]]; then
+  SOURCE="$FFMPEG_PREFIX"
+elif [[ "$(uname -s)" == "Darwin" ]]; then
+  SOURCE="$HOME/Library/Caches/app.screenx.desktop/tools/ffmpeg"
+else
+  SOURCE="${XDG_CACHE_HOME:-$HOME/.cache}/app.screenx.desktop/tools/ffmpeg"
+fi
 DEST="$ROOT/src-tauri/resources/ffmpeg"
 
 if [[ ! -x "$SOURCE/bin/ffmpeg" ]]; then

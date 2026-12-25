@@ -22,6 +22,27 @@ pnpm tauri build                 # host OS bundle
 pnpm tauri build --target universal-apple-darwin   # macOS universal
 ```
 
+### Windows and Linux CI packages
+
+`release.yml` is dispatched manually against an existing GitHub release. It checks out `source_ref`
+(the release tag by default), checks that `v<version>` in `tauri.conf.json` and `package.json`
+matches the release tag, builds the LGPL FFmpeg sidecar and native packages, verifies the packaged
+sidecar and licenses, and writes SHA-256 files for every asset. With `publish` enabled, the Windows
+and Linux assets are uploaded to that existing release:
+
+```bash
+gh workflow run release.yml --ref main \
+  -f tag=v0.2.4-rc.1 -f source_ref=main -f publish=true
+```
+
+Pass `source_ref=main` when packaging fixes landed after the release tag was created; its version
+must still match the tag. Windows produces an NSIS `.exe` and an `.msi`, and Linux produces `.deb`,
+`.rpm`, and `.AppImage` on Ubuntu 24.04 (glibc 2.39 baseline). These packages are currently
+unsigned: Windows SmartScreen warns until a trusted Authenticode certificate is configured, and
+the Linux packages need repository-level signing before distribution. macOS stays on the local
+Developer ID signing and notarization path below; the CI workflow intentionally does not upload an
+unsigned macOS build over the notarized one.
+
 ## Artifacts per OS
 
 | OS | Artifacts |
@@ -31,11 +52,16 @@ pnpm tauri build --target universal-apple-darwin   # macOS universal
 | Linux | `.deb`, `.rpm`, AppImage; x86_64 |
 
 FFmpeg ships as an LGPL sidecar (PLAN.md §11). macOS stages it into `Contents/Resources/ffmpeg/`
-through `scripts/bundle-ffmpeg.sh`; Windows stages `ffmpeg/ffmpeg.exe` beside the executable through
-`scripts/bundle-ffmpeg.ps1` (both run from `beforeBuildCommand` and are skipped with a warning when no
-build is present). Build the binary from source with `scripts/build-ffmpeg.sh <prefix>` on
-macOS/Linux, or `pwsh scripts/build-ffmpeg.ps1 [-Prefix <dir>]` on Windows: the script bootstraps the
-UCRT64 toolchain through MSYS2 (pass `-Msys2 C:\msys64 -SkipToolchain` where MSYS2 is already
+and Linux stages it into the same resource directory through `scripts/bundle-ffmpeg.sh` (wired
+through `src-tauri/tauri.macos.conf.json` and `tauri.linux.conf.json`); Windows stages
+`ffmpeg/ffmpeg.exe` beside the executable through `scripts/bundle-ffmpeg.ps1` (wired through
+`tauri.windows.conf.json`). The scripts run from `beforeBuildCommand` and are skipped with a warning
+when no build is present. Build the binary from source with `scripts/build-ffmpeg.sh <prefix>` on
+macOS/Linux, or `pwsh scripts/build-ffmpeg.ps1 [-Prefix <dir>]` on Windows. The macOS configure uses
+VideoToolbox, AudioToolbox, and the AVFoundation input. Linux needs `libva-dev`, `libdrm-dev`, and
+`pkg-config`, configures `--enable-vaapi --enable-libdrm --enable-indev=v4l2`, and refuses to report
+success unless `-encoders` lists `h264_vaapi` and `-devices` lists `v4l2`. The Windows script
+bootstraps the UCRT64 toolchain through MSYS2 (pass `-Msys2 C:\msys64 -SkipToolchain` where MSYS2 is already
 installed), configures `--target-os=mingw32 --disable-gpl --disable-nonfree --enable-avdevice
 --enable-mediafoundation`, and links with `--extra-ldflags=-static` so the sidecar is one executable
 without mingw DLLs beside it. The build verifies `-encoders` lists `h264_mf` and `-devices` lists

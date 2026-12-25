@@ -1,0 +1,220 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (for example v0.2.4-rc.1)
+        required: true
+        type: string
+      source_ref:
+        description: Commit, branch, or tag to build; defaults to the release tag
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: Attach the packages and checksums to the existing GitHub release
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+  SOURCE_REF: ${{ inputs.source_ref || inputs.tag }}
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows
+      - run: pnpm install --frozen-lockfile
+      - name: Check the version matches the release tag
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $package = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($version -ne $package -or "$env:RELEASE_TAG" -ne "v$version") {
+            throw "Release tag $env:RELEASE_TAG must match tauri.conf.json and package.json version $version"
+          }
+      - name: Build the LGPL FFmpeg sidecar
+        shell: pwsh
+        run: ./scripts/build-ffmpeg.ps1 -Msys2 'C:\msys64'
+      - name: Build Windows packages
+        run: pnpm tauri build --bundles nsis,msi
+      - name: Verify the bundled sidecar and installer payload
+        shell: pwsh
+        run: |
+          $ffmpeg = 'src-tauri/resources/ffmpeg/ffmpeg.exe'
+          if (!(Test-Path -LiteralPath $ffmpeg -PathType Leaf)) {
+            throw "The staged FFmpeg sidecar is missing"
+          }
+          if (!(Test-Path -LiteralPath 'src-tauri/resources/ffmpeg/COPYING.LGPLv2.1' -PathType Leaf)) {
+            throw "The staged FFmpeg LGPL license is missing"
+          }
+          & $ffmpeg -hide_banner -version | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { throw "The staged FFmpeg does not run" }
+          $encoders = (& $ffmpeg -hide_banner -encoders 2>&1) -join "`n"
+          if ($encoders -notmatch 'h264_mf') { throw "The staged FFmpeg has no h264_mf encoder" }
+
+          $nsis = Get-ChildItem -Path 'target/release/bundle/nsis' -Filter '*.exe'
+          if (-not $nsis) { throw "No NSIS installer was produced" }
+          $install = Join-Path $env:RUNNER_TEMP 'screenx-installed'
+          Remove-Item -Recurse -Force $install -ErrorAction SilentlyContinue
+          $process = Start-Process -FilePath $nsis.FullName -ArgumentList '/S', "/D=$install" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "The NSIS installer exited with $($process.ExitCode)" }
+          $app = Get-ChildItem -Path $install -Recurse -Filter 'ScreenX.exe' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -eq 'ScreenX.exe' } | Select-Object -First 1
+          if (-not $app) { throw "The silent install did not produce ScreenX.exe" }
+          $installed = Get-ChildItem -Path $app.DirectoryName -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1
+          if (-not $installed) { throw "The installed app does not include ffmpeg.exe" }
+          & $installed.FullName -hide_banner -version | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { throw "The installed FFmpeg sidecar does not run" }
+          if (-not (Get-ChildItem -Path $app.DirectoryName -Recurse -Filter 'COPYING.LGPLv2.1')) {
+            throw "The installed app does not include the FFmpeg LGPL license"
+          }
+      - name: Stage release artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path 'dist-release' | Out-Null
+          $installers = @(Get-ChildItem -Path 'target/release/bundle/nsis' -Filter '*.exe') +
+            @(Get-ChildItem -Path 'target/release/bundle/msi' -Filter '*.msi')
+          if ($installers.Count -ne 2) { throw "Expected the NSIS exe and the MSI, found $($installers.Count)" }
+          foreach ($installer in $installers) {
+            Copy-Item -LiteralPath $installer.FullName -Destination 'dist-release'
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer.FullName).Hash.ToLowerInvariant()
+            $line = "$hash  $($installer.Name)`n"
+            [IO.File]::WriteAllText((Join-Path (Get-Location) "dist-release/$($installer.Name).sha256"), $line)
+          }
+          Get-ChildItem dist-release | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist-release/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libpipewire-0.3-dev libxkbcommon-dev libgbm-dev \
+            libssl-dev libva-dev libdrm-dev pkg-config patchelf rpm clang cmake
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-linux
+      - run: pnpm install --frozen-lockfile
+      - name: Check the version matches the release tag
+        run: |
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          package="$(node -p "require('./package.json').version")"
+          if [ "$version" != "$package" ] || [ "$RELEASE_TAG" != "v$version" ]; then
+            echo "Release tag $RELEASE_TAG must match tauri.conf.json and package.json version $version" >&2
+            exit 1
+          fi
+      - name: Build the LGPL FFmpeg sidecar
+        run: ./scripts/build-ffmpeg.sh
+      - name: Build Linux packages
+        run: pnpm tauri build --bundles deb,rpm,appimage
+      - name: Verify the bundled sidecar and packages
+        run: |
+          set -euo pipefail
+          ffmpeg="src-tauri/resources/ffmpeg/ffmpeg"
+          test -x "$ffmpeg"
+          test -f src-tauri/resources/ffmpeg/COPYING.LGPLv2.1
+          test -f src-tauri/resources/ffmpeg/NOTICE.txt
+          "$ffmpeg" -hide_banner -version | head -n 1
+          "$ffmpeg" -hide_banner -encoders 2>/dev/null | grep -q 'h264_vaapi'
+          "$ffmpeg" -hide_banner -devices 2>/dev/null | grep -q 'v4l2'
+
+          rm -rf /tmp/screenx-deb /tmp/screenx-appimage /tmp/screenx-rpm
+          mkdir -p /tmp/screenx-deb /tmp/screenx-appimage /tmp/screenx-rpm
+          dpkg-deb -x target/release/bundle/deb/*.deb /tmp/screenx-deb
+          deb_ffmpeg="$(find /tmp/screenx-deb -type f -name ffmpeg | head -n 1)"
+          test -n "$deb_ffmpeg"
+          test -n "$(find /tmp/screenx-deb -type f -name COPYING.LGPLv2.1 | head -n 1)"
+          "$deb_ffmpeg" -hide_banner -encoders 2>/dev/null | grep -q 'h264_vaapi'
+
+          (cd /tmp/screenx-appimage && "$GITHUB_WORKSPACE"/target/release/bundle/appimage/*.AppImage --appimage-extract >/dev/null)
+          appimage_ffmpeg="$(find /tmp/screenx-appimage/squashfs-root -type f -name ffmpeg | head -n 1)"
+          test -n "$appimage_ffmpeg"
+          test -n "$(find /tmp/screenx-appimage/squashfs-root -type f -name COPYING.LGPLv2.1 | head -n 1)"
+
+          rpm="$(ls target/release/bundle/rpm/*.rpm | head -n 1)"
+          rpm -qlp "$rpm" | grep -q 'ffmpeg/ffmpeg$'
+          rpm -qlp "$rpm" | grep -q 'ffmpeg/COPYING.LGPLv2.1$'
+      - name: Stage release artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release
+          count=0
+          for file in target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm target/release/bundle/appimage/*.AppImage; do
+            test -f "$file"
+            name="$(basename "$file")"
+            cp "$file" "dist-release/$name"
+            (cd dist-release && sha256sum "$name" > "$name.sha256")
+            count=$((count + 1))
+          done
+          if [ "$count" -ne 3 ]; then
+            echo "Expected three Linux packages, staged $count" >&2
+            exit 1
+          fi
+          ls -lh dist-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist-release/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish Windows and Linux assets
+    if: ${{ inputs.publish }}
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist-release
+          merge-multiple: true
+      - name: Upload to the existing GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --json tagName,isDraft,publishedAt
+          for file in dist-release/*; do
+            gh release upload "$RELEASE_TAG" "$file" --clobber
+          done

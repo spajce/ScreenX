@@ -23,6 +23,8 @@ else
   PREFIX="${XDG_CACHE_HOME:-${HOME}/.cache}/app.screenx.desktop/tools/ffmpeg"
 fi
 
+OS="$(uname -s)"
+
 mkdir -p "${SRC_DIR}"
 cd "${SRC_DIR}"
 
@@ -39,19 +41,42 @@ fi
 
 cd "FFmpeg-${TAG}"
 
-echo "==> configuring (LGPL, VideoToolbox)"
-./configure \
-  --prefix="${PREFIX}" \
-  --disable-gpl \
-  --disable-nonfree \
-  --disable-doc \
-  --disable-debug \
-  --disable-network \
-  --enable-avdevice \
-  --disable-postproc \
-  --disable-ffplay \
-  --enable-videotoolbox \
-  --enable-audiotoolbox
+COMMON_FLAGS=(
+  "--prefix=${PREFIX}"
+  --disable-gpl
+  --disable-nonfree
+  --disable-doc
+  --disable-debug
+  --disable-network
+  --enable-avdevice
+  --disable-postproc
+  --disable-ffplay
+)
+
+case "${OS}" in
+  Darwin)
+    echo "==> configuring (LGPL, VideoToolbox, AVFoundation)"
+    ./configure "${COMMON_FLAGS[@]}" \
+      --enable-videotoolbox \
+      --enable-audiotoolbox \
+      --enable-indev=avfoundation
+    ENCODERS="h264_videotoolbox"
+    DEVICES="avfoundation"
+    ;;
+  Linux)
+    echo "==> configuring (LGPL, VA-API, V4L2)"
+    ./configure "${COMMON_FLAGS[@]}" \
+      --enable-vaapi \
+      --enable-libdrm \
+      --enable-indev=v4l2
+    ENCODERS="h264_vaapi"
+    DEVICES="v4l2"
+    ;;
+  *)
+    echo "error: unsupported FFmpeg host ${OS}" >&2
+    exit 1
+    ;;
+esac
 
 echo "==> building"
 make -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
@@ -59,8 +84,12 @@ make install
 
 echo "==> verifying encoders"
 "${PREFIX}/bin/ffmpeg" -hide_banner -version | head -n 1
-"${PREFIX}/bin/ffmpeg" -hide_banner -encoders 2>/dev/null | grep -E "h264_videotoolbox|h264_nvenc|h264_vaapi|h264_mf" || {
-  echo "error: no hardware H.264 encoder found in this build" >&2
+"${PREFIX}/bin/ffmpeg" -hide_banner -encoders 2>/dev/null | grep -E "${ENCODERS}" || {
+  echo "error: this build has no ${ENCODERS} encoder" >&2
+  exit 1
+}
+"${PREFIX}/bin/ffmpeg" -hide_banner -devices 2>/dev/null | grep -E "${DEVICES}" || {
+  echo "error: this build has no ${DEVICES} capture input" >&2
   exit 1
 }
 

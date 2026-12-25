@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "pnpm build && bash scripts/bundle-ffmpeg.sh"
+  },
+  "bundle": {
+    "resources": {
+      "resources/ffmpeg": "ffmpeg"
+    }
+  }
+}

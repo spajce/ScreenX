@@ -85,15 +85,23 @@ ez-ffmpeg 0.20.0 (Apache-2.0), imageproc 0.27.0, fast_image_resize 6.2.0, photon
 --disable-nonfree --disable-doc --disable-debug --disable-network --enable-avdevice
 --enable-indev=avfoundation --disable-postproc --disable-ffplay --enable-videotoolbox
 --enable-audiotoolbox`, then `make && make install`. Framework autodetection must stay on
-  (no `--disable-autodetect`) or `avfoundation` silently disappears. `scripts/build-ffmpeg.sh`
-  reproduces the build into the app cache (`tools/ffmpeg/bin/ffmpeg`). The camera bubble runs inside
-  this child process; it is not linked into the app.
+(no `--disable-autodetect`) or `avfoundation` silently disappears. `scripts/build-ffmpeg.sh`
+reproduces the build into the app cache (`tools/ffmpeg/bin/ffmpeg`). The camera bubble runs inside
+this child process; it is not linked into the app.
+- Linux uses the same LGPL flags plus `--enable-vaapi --enable-libdrm --enable-indev=v4l2` through
+  `scripts/build-ffmpeg.sh`, which verifies `h264_vaapi` and the V4L2 input. It requires the libva
+  and libdrm development headers (`libva-dev`, `libdrm-dev`, `pkg-config`). The resulting sidecar
+  links the system libva shared library dynamically; the `.deb` carries the package dependency and
+  the AppImage bundles its discovered libraries. Windows uses `scripts/build-ffmpeg.ps1`, configured
+  with `--disable-gpl --disable-nonfree --enable-avdevice --enable-mediafoundation` and static
+  mingw linking, and verifies `h264_mf` and DirectShow.
 - At runtime, `screenx-record` invokes the executable through a pipe and never links its libraries.
   Resolution order: `SCREENX_FFMPEG`, the app cache build, then the bundle resource directory
   (`Contents/Resources/ffmpeg/ffmpeg` on macOS, `ffmpeg/ffmpeg.exe` beside `ScreenX.exe` on Windows).
 - `scripts/bundle-ffmpeg.sh` (run by `tauri build`) stages the executable plus
-  `COPYING.LGPLv2.1` and `NOTICE.txt` into `Contents/Resources/ffmpeg/`; the LGPL text is also
-  tracked at `vendor/ffmpeg/COPYING.LGPLv2.1` so the bundle always carries a notice.
+  `COPYING.LGPLv2.1` and `NOTICE.txt` into the macOS `Contents/Resources/ffmpeg/` and the Linux
+  resource directory; the LGPL text is also tracked at `vendor/ffmpeg/COPYING.LGPLv2.1` so the
+  bundle always carries a notice.
 - Windows does the same through `scripts/bundle-ffmpeg.ps1`, run from `beforeBuildCommand` in
   `src-tauri/tauri.windows.conf.json`. It copies `ffmpeg.exe` from `FFMPEG_PREFIX` or
   `%LOCALAPPDATA%\app.screenx.desktop\tools\ffmpeg\bin`; the same config maps `resources/ffmpeg`

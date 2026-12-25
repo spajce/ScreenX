@@ -4916,6 +4916,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "image",
+ "objc2-app-kit",
  "pinray",
  "screenx-annotate",
  "screenx-capture",

@@ -44,6 +44,7 @@ Shipped in the current build (versions are pinned by `Cargo.lock`):
 | ureq / sha2                              | 2.12.1 / 0.10.9     | Apache-2.0 OR MIT | attribution only; model download + digest verification                                                       |
 | objc2 (macOS)                            | 0.6.5               | MIT               | attribution only; Vision/Core Video interop                                                                 |
 | objc2-foundation / objc2-core-graphics   | 0.3.2               | MIT               | attribution only                                                                                             |
+| objc2-app-kit (macOS)                    | 0.3.2               | MIT               | attribution only; native window level for the capture overlay                                               |
 | objc2-core-video / objc2-vision (macOS)  | 0.3.2               | Zlib OR Apache-2.0 OR MIT | attribution only; on-device subject mask                                                              |
 | rusqlite (bundled SQLite 3.x)            | 0.43.0              | MIT               | SQLite public-domain notice in About                                                                         |
 | serde / serde_json                       | 1.x                 | Apache-2.0 OR MIT | attribution only                                                                                             |

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.4 (alpha) - 2026-12-25
+
+### Fixed
+
+- The macOS menu bar now shows a monochrome ScreenX glyph that follows the system's light and
+  dark appearance instead of the app icon, which was hard to read against the menu bar.
+- On recent macOS releases, the Dock no longer frames the ScreenX icon with a pale backing plate;
+  the icon now fills its tile like the neighbouring apps.
+
 ## 0.2.3 (alpha) - 2026-12-15
 
 ### Fixed

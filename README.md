@@ -75,6 +75,8 @@ src-tauri/         Tauri shell: windows, tray, hotkeys, commands
 src/               React UI: history, settings, and the shared component kit
 docs/              QA matrix, release notes, decision records
 app-icon.png       source for the generated icon set (`pnpm tauri icon app-icon.png`)
+app-icon-macos.png full-bleed source for the macOS Dock set in `src-tauri/icons/macos/`
+tray-icon-macos.svg  source for the 44 px macOS menu-bar template (`src-tauri/icons/tray-icon-macos.png`)
 ```
 
 ## Development

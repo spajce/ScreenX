@@ -91,8 +91,9 @@ this child process; it is not linked into the app.
 - Linux uses the same LGPL flags plus `--enable-vaapi --enable-libdrm --enable-indev=v4l2` through
   `scripts/build-ffmpeg.sh`, which verifies `h264_vaapi` and the V4L2 input. It requires the libva
   and libdrm development headers (`libva-dev`, `libdrm-dev`, `pkg-config`). The resulting sidecar
-  links the system libva shared library dynamically; the `.deb` carries the package dependency and
-  the AppImage bundles its discovered libraries. Windows uses `scripts/build-ffmpeg.ps1`, configured
+  links the system libva and libdrm shared libraries dynamically; the `.deb` (`libva2`, `libdrm2`)
+  and `.rpm` (`libva`, `libdrm`) declare those runtime package dependencies, and the AppImage
+  bundles its discovered libraries. Windows uses `scripts/build-ffmpeg.ps1`, configured
   with `--disable-gpl --disable-nonfree --enable-avdevice --enable-mediafoundation` and static
   mingw linking, and verifies `h264_mf` and DirectShow.
 - At runtime, `screenx-record` invokes the executable through a pipe and never links its libraries.

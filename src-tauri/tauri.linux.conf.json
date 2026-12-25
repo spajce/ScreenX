@@ -4,6 +4,14 @@
     "beforeBuildCommand": "pnpm build && bash scripts/bundle-ffmpeg.sh"
   },
   "bundle": {
+    "linux": {
+      "deb": {
+        "depends": ["libva2", "libdrm2"]
+      },
+      "rpm": {
+        "depends": ["libva", "libdrm"]
+      }
+    },
     "resources": {
       "resources/ffmpeg": "ffmpeg"
     }

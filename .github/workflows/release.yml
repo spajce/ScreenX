@@ -103,8 +103,9 @@ jobs:
           if (!(Test-Path -LiteralPath 'src-tauri/resources/ffmpeg/COPYING.LGPLv2.1' -PathType Leaf)) {
             throw "The staged FFmpeg LGPL license is missing"
           }
-          & $ffmpeg -hide_banner -version | Select-Object -First 1
+          $versionOutput = @(& $ffmpeg -hide_banner -version 2>&1)
           if ($LASTEXITCODE -ne 0) { throw "The staged FFmpeg does not run" }
+          $versionOutput | Select-Object -First 1
           $encoders = (& $ffmpeg -hide_banner -encoders 2>&1) -join "`n"
           if ($encoders -notmatch 'h264_mf') { throw "The staged FFmpeg has no h264_mf encoder" }
 
@@ -119,8 +120,9 @@ jobs:
           if (-not $app) { throw "The silent install did not produce ScreenX.exe" }
           $installed = Get-ChildItem -Path $app.DirectoryName -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1
           if (-not $installed) { throw "The installed app does not include ffmpeg.exe" }
-          & $installed.FullName -hide_banner -version | Select-Object -First 1
+          $installedVersion = @(& $installed.FullName -hide_banner -version 2>&1)
           if ($LASTEXITCODE -ne 0) { throw "The installed FFmpeg sidecar does not run" }
+          $installedVersion | Select-Object -First 1
           if (-not (Get-ChildItem -Path $app.DirectoryName -Recurse -Filter 'COPYING.LGPLv2.1')) {
             throw "The installed app does not include the FFmpeg LGPL license"
           }
@@ -194,6 +196,8 @@ jobs:
           rm -rf /tmp/screenx-deb /tmp/screenx-appimage /tmp/screenx-rpm
           mkdir -p /tmp/screenx-deb /tmp/screenx-appimage /tmp/screenx-rpm
           dpkg-deb -x target/release/bundle/deb/*.deb /tmp/screenx-deb
+          dpkg-deb -f target/release/bundle/deb/*.deb Depends | grep -q 'libva2'
+          dpkg-deb -f target/release/bundle/deb/*.deb Depends | grep -q 'libdrm2'
           deb_ffmpeg="$(find /tmp/screenx-deb -type f -name ffmpeg | head -n 1)"
           test -n "$deb_ffmpeg"
           test -n "$(find /tmp/screenx-deb -type f -name COPYING.LGPLv2.1 | head -n 1)"
@@ -205,6 +209,8 @@ jobs:
           test -n "$(find /tmp/screenx-appimage/squashfs-root -type f -name COPYING.LGPLv2.1 | head -n 1)"
 
           rpm="$(ls target/release/bundle/rpm/*.rpm | head -n 1)"
+          rpm -qpR "$rpm" | grep -q '^libva'
+          rpm -qpR "$rpm" | grep -q '^libdrm'
           rpm -qlp "$rpm" | grep -q 'ffmpeg/ffmpeg$'
           rpm -qlp "$rpm" | grep -q 'ffmpeg/COPYING.LGPLv2.1$'
       - name: Stage release artifacts

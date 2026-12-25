@@ -36,7 +36,8 @@ gh workflow run release.yml --ref main \
 ```
 
 Pass `source_ref=main` when packaging fixes landed after the release tag was created; its version
-must still match the tag. Windows produces an NSIS `.exe` and an `.msi`, and Linux produces `.deb`,
+must still match the tag. Add `-f linux_only=true` when Windows already succeeded and only the
+Linux package needs a retry. Windows produces an NSIS `.exe` and an `.msi`, and Linux produces `.deb`,
 `.rpm`, and `.AppImage` on Ubuntu 24.04 (glibc 2.39 baseline). These packages are currently
 unsigned: Windows SmartScreen warns until a trusted Authenticode certificate is configured, and
 the Linux packages need repository-level signing before distribution. macOS stays on the local

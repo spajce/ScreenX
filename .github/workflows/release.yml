@@ -17,6 +17,11 @@ on:
         required: true
         type: boolean
         default: true
+      linux_only:
+        description: Skip Windows when retrying a Linux-only packaging fix
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -32,6 +37,7 @@ env:
 jobs:
   windows:
     name: Windows x64
+    if: ${{ !inputs.linux_only }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -199,7 +205,7 @@ jobs:
 
   publish:
     name: Publish Windows and Linux assets
-    if: ${{ inputs.publish }}
+    if: ${{ inputs.publish && !cancelled() && needs.linux.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
     needs: [windows, linux]
     runs-on: ubuntu-24.04
     steps:

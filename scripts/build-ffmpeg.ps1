@@ -22,7 +22,11 @@ $ErrorActionPreference = "Stop"
 
 function ConvertTo-PosixPath {
     param([Parameter(Mandatory = $true)][string]$Path)
-    return "/" + ($Path -replace "\\", "/").Replace(":", "")
+    $normalized = $Path -replace "\\", "/"
+    if ($normalized -match '^([A-Za-z]):(.*)$') {
+        return "/" + $Matches[1].ToLowerInvariant() + $Matches[2]
+    }
+    return $normalized
 }
 
 $bash = Join-Path $Msys2 "usr\bin\bash.exe"
@@ -49,6 +53,8 @@ if (-not $SkipToolchain) {
 $srcRoot = Join-Path $env:TEMP "screenx-ffmpeg-src"
 $tarball = Join-Path $env:TEMP "ffmpeg-$Version.tar.xz"
 $source = Join-Path $srcRoot "ffmpeg-$Version"
+$srcRootPosix = ConvertTo-PosixPath $srcRoot
+$tarballPosix = ConvertTo-PosixPath $tarball
 New-Item -ItemType Directory -Force -Path $srcRoot | Out-Null
 
 if (-not (Test-Path $source)) {
@@ -58,8 +64,8 @@ if (-not (Test-Path $source)) {
         if ($LASTEXITCODE -ne 0) { throw "could not download FFmpeg $Version" }
     }
     Write-Host "==> extracting FFmpeg $Version"
-    & tar.exe -xJf $tarball -C $srcRoot
-    if ($LASTEXITCODE -ne 0) { throw "could not extract $tarball" }
+    # Windows' built-in bsdtar can stall for tens of minutes on the .tar.xz; MSYS2's GNU tar is fast.
+    Invoke-Bash "tar -xJf '$tarballPosix' -C '$srcRootPosix'"
 }
 
 $sourcePosix = ConvertTo-PosixPath $source
@@ -68,7 +74,7 @@ $cores = [Environment]::ProcessorCount
 
 Write-Host "==> configuring (LGPL, Media Foundation, DirectShow)"
 $configureFlags = @(
-    "--prefix=$prefixPosix",
+    "--prefix='$prefixPosix'",
     "--target-os=mingw32",
     "--arch=x86_64",
     "--disable-gpl",
@@ -84,13 +90,13 @@ $configureFlags = @(
     # libiconv-2.dll and friends next to it and the bundle would not start.
     "--extra-ldflags=-static"
 ) -join " "
-Invoke-Bash "cd $sourcePosix && ./configure $configureFlags > /tmp/screenx-ffmpeg-configure.log 2>&1 || { tail -20 /tmp/screenx-ffmpeg-configure.log; exit 1; }"
+Invoke-Bash "cd '$sourcePosix' && ./configure $configureFlags > /tmp/screenx-ffmpeg-configure.log 2>&1 || { tail -20 /tmp/screenx-ffmpeg-configure.log; exit 1; }"
 
 Write-Host "==> building with $cores jobs"
-Invoke-Bash "cd $sourcePosix && make -j$cores > /tmp/screenx-ffmpeg-make.log 2>&1 || { tail -30 /tmp/screenx-ffmpeg-make.log; exit 1; }"
+Invoke-Bash "cd '$sourcePosix' && make -j$cores > /tmp/screenx-ffmpeg-make.log 2>&1 || { tail -30 /tmp/screenx-ffmpeg-make.log; exit 1; }"
 
 Write-Host "==> installing"
-Invoke-Bash "cd $sourcePosix && make install > /tmp/screenx-ffmpeg-install.log 2>&1 || { tail -20 /tmp/screenx-ffmpeg-install.log; exit 1; }"
+Invoke-Bash "cd '$sourcePosix' && make install > /tmp/screenx-ffmpeg-install.log 2>&1 || { tail -20 /tmp/screenx-ffmpeg-install.log; exit 1; }"
 
 $ffmpeg = Join-Path $Prefix "bin\ffmpeg.exe"
 if (-not (Test-Path $ffmpeg)) {

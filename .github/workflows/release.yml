@@ -65,7 +65,34 @@ jobs:
         shell: pwsh
         run: ./scripts/build-ffmpeg.ps1 -Msys2 'C:\msys64'
       - name: Build Windows packages
-        run: pnpm tauri build --bundles nsis,msi
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $parts = $version.Split('-', 2)
+          $msiVersion = $parts[0]
+          if ($parts.Count -eq 2) {
+            $numeric = $parts[1].Split('.')[-1]
+            if ($numeric -notmatch '^\d+$') {
+              throw "Prerelease $version needs a numeric identifier for the MSI version mapping, for example rc.1"
+            }
+            $build = [int]$numeric
+            if ($build -lt 1 -or $build -gt 65535) { throw "Prerelease number $build is outside the MSI range 1..65535" }
+            $major, $minor, $patch = $parts[0].Split('.') | ForEach-Object { [int]$_ }
+            if ($patch -gt 0) {
+              $msiVersion = "$major.$minor.$($patch - 1).$build"
+            } elseif ($minor -gt 0) {
+              $msiVersion = "$major.$($minor - 1).65535.$build"
+            } elseif ($major -gt 0) {
+              $msiVersion = "$($major - 1).65535.65535.$build"
+            } else {
+              throw "Cannot map $version to an MSI ProductVersion below the final release"
+            }
+          }
+          $override = @{ bundle = @{ windows = @{ wix = @{ version = $msiVersion } } } } | ConvertTo-Json -Depth 8
+          $config = Join-Path $env:RUNNER_TEMP 'screenx-msi-version.json'
+          Set-Content -Path $config -Value $override -Encoding utf8
+          Write-Host "MSI ProductVersion: $msiVersion (app version $version)"
+          pnpm tauri build --bundles nsis,msi --config $config
       - name: Verify the bundled sidecar and installer payload
         shell: pwsh
         run: |

@@ -44,6 +44,11 @@ the Linux packages need repository-level signing before distribution. macOS stay
 Developer ID signing and notarization path below; the CI workflow intentionally does not upload an
 unsigned macOS build over the notarized one.
 
+MSI requires a purely numeric ProductVersion, so for a prerelease the workflow writes a numeric
+version below the final release into a temporary config override (`0.2.4-rc.1` becomes
+`0.2.3.1`); the NSIS executable keeps the full `0.2.4-rc.1` app version. Prerelease suffixes must
+end in a numeric identifier (`rc.1`); stable versions use their own version for the MSI.
+
 ## Artifacts per OS
 
 | OS | Artifacts |

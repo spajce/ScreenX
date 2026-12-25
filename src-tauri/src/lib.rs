@@ -61,13 +61,21 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
 
-    let mut builder = TrayIconBuilder::with_id("screenx")
+    let builder = TrayIconBuilder::with_id("screenx")
         .menu(&menu)
         .tooltip("ScreenX");
 
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
+    // A template icon is an alpha mask: macOS supplies the white or dark tint
+    // for the current menu bar and wallpaper. Rasterize the source SVG at 44 px
+    // so the 22 pt menu-bar cap stays sharp on Retina displays.
+    #[cfg(target_os = "macos")]
+    let builder = builder.icon_templated(tauri::include_image!("icons/tray-icon-macos.png"));
+
+    #[cfg(not(target_os = "macos"))]
+    let builder = match app.default_window_icon() {
+        Some(icon) => builder.icon(icon.clone()),
+        None => builder,
+    };
 
     builder
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -645,4 +653,82 @@ fn demo_document(source: &str, inserted_image: Option<&str>) -> String {
         "nodes": nodes
     })
     .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn macos_tray_icon_is_an_alpha_only_template() {
+        let icon = image::load_from_memory_with_format(
+            include_bytes!("../icons/tray-icon-macos.png"),
+            image::ImageFormat::Png,
+        )
+        .expect("tray icon PNG must decode")
+        .to_rgba8();
+
+        assert_eq!(icon.dimensions(), (44, 44));
+        assert!(
+            icon.pixels()
+                .all(|pixel| pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0),
+            "template icons must use alpha only, never colour or a background"
+        );
+
+        // The 16 pt glyph sits inside a 22 pt canvas so menu-bar layout never
+        // clips it. A transparent outer ring also guards against image scaling.
+        for (x, y, pixel) in icon.enumerate_pixels() {
+            if !(6..38).contains(&x) || !(6..38).contains(&y) {
+                assert_eq!(pixel[3], 0, "glyph reaches the edge at ({x}, {y})");
+            }
+        }
+        assert!((0..44).any(|x| icon.get_pixel(x, 6)[3] > 0));
+        assert!((0..44).any(|x| icon.get_pixel(x, 37)[3] > 0));
+    }
+
+    #[test]
+    fn macos_app_icon_is_full_bleed_and_uses_named_icon_rendering() {
+        let plist = include_str!("../Info.plist");
+        assert!(plist.contains("<key>CFBundleIconName</key>"));
+        assert!(plist.contains("<string>icon</string>"));
+
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.macos.conf.json")).unwrap();
+        assert!(
+            config["bundle"]["icon"]
+                .as_array()
+                .expect("macOS bundle icons must be configured")
+                .iter()
+                .any(|icon| icon.as_str() == Some("icons/macos/icon.icns"))
+        );
+
+        let icns = include_bytes!("../icons/macos/icon.icns");
+        assert_eq!(&icns[..4], b"icns");
+        assert_eq!(
+            u32::from_be_bytes(icns[4..8].try_into().unwrap()) as usize,
+            icns.len()
+        );
+
+        let mut offset = 8;
+        let mut preview = None;
+        while offset < icns.len() {
+            let length =
+                u32::from_be_bytes(icns[offset + 4..offset + 8].try_into().unwrap()) as usize;
+            assert!(length >= 8 && offset + length <= icns.len());
+            if &icns[offset..offset + 4] == b"ic09" {
+                preview = Some(
+                    image::load_from_memory(&icns[offset + 8..offset + length])
+                        .expect("512 px representation must be a PNG")
+                        .to_rgba8(),
+                );
+            }
+            offset += length;
+        }
+        assert_eq!(offset, icns.len());
+
+        let preview = preview.expect("macOS icon must include a 512 px representation");
+        assert_eq!(preview.dimensions(), (512, 512));
+        assert!(
+            preview.pixels().all(|pixel| pixel[3] == 255),
+            "Dock artwork must be fully opaque so macOS supplies the rounded tile without a backing plate"
+        );
+    }
 }

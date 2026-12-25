@@ -1,9 +1,11 @@
 # Changelog
 
-## 0.2.4 (alpha) - 2026-12-25
+## 0.2.4-rc.1 (release candidate) - 2026-12-25
 
 ### Fixed
 
+- The macOS capture and recording overlay now sits above the menu bar and Dock, so a selection can
+  include system chrome instead of live system windows covering the frozen frame.
 - The macOS menu bar now shows a monochrome ScreenX glyph that follows the system's light and
   dark appearance instead of the app icon, which was hard to read against the menu bar.
 - On recent macOS releases, the Dock no longer frames the ScreenX icon with a pale backing plate;

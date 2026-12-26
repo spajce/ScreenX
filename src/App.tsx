@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, inTauri } from "./lib/bridge";
 import { applyTheme } from "./lib/theme";
 import type {
@@ -9,6 +9,8 @@ import type {
   MonitorInfo,
   Page,
   Settings,
+  ToolRun,
+  TrayTarget,
 } from "./lib/types";
 import { Rail } from "./features/shell/Rail";
 import { TitleBar } from "./features/shell/TitleBar";
@@ -46,6 +48,8 @@ export default function App() {
   const [historyVersion, setHistoryVersion] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [toolRun, setToolRun] = useState<ToolRun | null>(null);
+  const toolRunSequence = useRef(0);
 
   useEffect(() => {
     const sync = () => setPage(pageFromHash());
@@ -124,6 +128,28 @@ export default function App() {
     );
   }, []);
 
+  const handleTrayTarget = useCallback((target: TrayTarget) => {
+    setOnboardingDismissed(true);
+    if (target.page === "history") {
+      window.location.hash = target.previewId
+        ? `preview=${encodeURIComponent(target.previewId)}`
+        : "";
+      setPage("history");
+    } else if (target.page === "tools") {
+      toolRunSequence.current += 1;
+      setToolRun({ tool: target.tool, nonce: toolRunSequence.current });
+      window.location.hash = "tools";
+      setPage("tools");
+    } else {
+      window.location.hash = "settings";
+      setPage("settings");
+    }
+  }, []);
+
+  const clearToolRun = useCallback((nonce: number) => {
+    setToolRun((current) => (current?.nonce === nonce ? null : current));
+  }, []);
+
   useEffect(() => {
     if (!inTauri()) return;
     let unlisten: (() => void) | undefined;
@@ -139,14 +165,18 @@ export default function App() {
         setHistoryVersion((version) => version + 1);
         setPage("history");
       });
+      const stopTray = await listen<TrayTarget>("tray://navigate", (event) => {
+        if (alive) handleTrayTarget(event.payload);
+      });
       if (alive) {
-        stops.push(stopError, stopCommitted);
+        stops.push(stopError, stopCommitted, stopTray);
         unlisten = () => {
           for (const stop of stops) stop();
         };
       } else {
         stopError();
         stopCommitted();
+        stopTray();
       }
     });
 
@@ -154,7 +184,7 @@ export default function App() {
       alive = false;
       unlisten?.();
     };
-  }, []);
+  }, [handleTrayTarget]);
 
   const startCapture = useCallback(() => {
     api.beginCapture("region").catch((reason: unknown) => setBanner(toPayload(reason)));
@@ -203,7 +233,7 @@ export default function App() {
           ) : page === "history" ? (
             <HistoryPage refreshKey={historyVersion} />
           ) : page === "tools" ? (
-            <ToolsPage />
+            <ToolsPage run={toolRun} onRunHandled={clearToolRun} />
           ) : (
             <SettingsPage appInfo={appInfo} onHotkeyStatus={updateHotkeyStatus} />
           )}

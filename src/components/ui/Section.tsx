@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import clsx from "clsx";
 
 interface SectionProps {
+  id?: string;
   title: string;
   description?: string;
   action?: ReactNode;
@@ -9,9 +10,12 @@ interface SectionProps {
   className?: string;
 }
 
-export function Section({ title, description, action, children, className }: SectionProps) {
+export function Section({ id, title, description, action, children, className }: SectionProps) {
   return (
-    <section className={clsx("overflow-hidden rounded-panel border border-line bg-surface", className)}>
+    <section
+      id={id}
+      className={clsx("overflow-hidden rounded-panel border border-line bg-surface", className)}
+    >
       <header className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
         <div className="min-w-0">
           <h2 className="text-[13px] font-semibold tracking-[-0.01em]">{title}</h2>

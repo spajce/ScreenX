@@ -27,6 +27,25 @@ fn capture_error(error: impl std::fmt::Display) -> ScreenxError {
     ScreenxError::Capture(error.to_string())
 }
 
+/// Desktop shell surfaces that xcap lists as ordinary top-level windows.
+///
+/// macOS puts the Dock, menu bar and notification widgets in the normal
+/// window list. The Dock's window spans the whole display and sits above every
+/// app, so picking by topmost z would always select the Dock instead of the
+/// window under the pointer. These are chrome, never capture targets.
+fn is_system_shell_window(app_name: &str, title: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(app_name, "Window Server" | "Dock" | "Notification Center")
+            || title.starts_with("Menubar")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app_name, title);
+        false
+    }
+}
+
 /// Every capturable window except the caller's own process.
 pub fn list_windows(exclude_pid: u32) -> Result<Vec<WindowInfo>> {
     let windows = Window::all().map_err(capture_error)?;
@@ -51,6 +70,12 @@ pub fn list_windows(exclude_pid: u32) -> Result<Vec<WindowInfo>> {
             continue;
         }
 
+        let app_name = window.app_name().unwrap_or_default();
+        let title = window.title().unwrap_or_default();
+        if is_system_shell_window(&app_name, &title) {
+            continue;
+        }
+
         let scale = window_scale(x, y, width, height);
         let (x, y, width, height) =
             native_to_logical(x, y, width, height, scale, cfg!(target_os = "macos"));
@@ -58,8 +83,8 @@ pub fn list_windows(exclude_pid: u32) -> Result<Vec<WindowInfo>> {
         result.push(WindowInfo {
             id: window.id().unwrap_or_default(),
             pid,
-            app_name: window.app_name().unwrap_or_default(),
-            title: window.title().unwrap_or_default(),
+            app_name,
+            title,
             x,
             y,
             width,
@@ -119,5 +144,42 @@ impl WindowGrabber {
             .map_err(|error| ScreenxError::Capture(format!("window capture failed: {error}")))?;
 
         RasterImage::new(image.width(), image.height(), image.into_raw())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shell_chrome_is_not_a_capture_target() {
+        let macos_only = [
+            ("Window Server", "Menubar"),
+            ("Dock", "Dock"),
+            ("Notification Center", "Month"),
+        ];
+        for (app_name, title) in macos_only {
+            assert_eq!(
+                is_system_shell_window(app_name, title),
+                cfg!(target_os = "macos"),
+                "{app_name} / {title}"
+            );
+        }
+    }
+
+    #[test]
+    fn regular_apps_stay_capturable() {
+        for (app_name, title) in [
+            ("Finder", "Downloads"),
+            ("Terminal", "unknown1 — screenx"),
+            ("Code", "ScreenX"),
+            ("System Settings", "Screen & System Audio Recording"),
+            ("DeepSeek Harness", "ScreenX"),
+        ] {
+            assert!(
+                !is_system_shell_window(app_name, title),
+                "{app_name} / {title}"
+            );
+        }
     }
 }

@@ -1133,12 +1133,6 @@ pub async fn windows_list() -> std::result::Result<Vec<WindowSummary>, AppError>
                 windows
                     .into_iter()
                     .filter(|window| window.width >= 120 && window.height >= 80)
-                    .filter(|window| {
-                        !matches!(
-                            window.app_name.as_str(),
-                            "Window Server" | "Dock" | "Notification Center"
-                        ) && !window.title.starts_with("Menubar")
-                    })
                     .map(|window| WindowSummary {
                         id: window.id,
                         app_name: window.app_name,

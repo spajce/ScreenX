@@ -11,10 +11,9 @@ mod recorder_audio;
 mod settings;
 mod state;
 mod tools;
+mod tray;
 mod trim;
 
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tracing_subscriber::EnvFilter;
@@ -38,72 +37,6 @@ fn show_main(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
-}
-
-fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let capture = MenuItem::with_id(app, "capture", "Capture region…", true, None::<&str>)?;
-    let record = MenuItem::with_id(app, "record", "Record region…", true, None::<&str>)?;
-    let record_monitor =
-        MenuItem::with_id(app, "record-monitor", "Record monitor…", true, None::<&str>)?;
-    let record_window =
-        MenuItem::with_id(app, "record-window", "Record window…", true, None::<&str>)?;
-    let open = MenuItem::with_id(app, "open", "Open ScreenX", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit ScreenX", true, None::<&str>)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &capture,
-            &record,
-            &record_monitor,
-            &record_window,
-            &open,
-            &quit,
-        ],
-    )?;
-
-    let builder = TrayIconBuilder::with_id("screenx")
-        .menu(&menu)
-        .tooltip("ScreenX");
-
-    // A template icon is an alpha mask: macOS supplies the white or dark tint
-    // for the current menu bar and wallpaper. Rasterize the source SVG at 44 px
-    // so the 22 pt menu-bar cap stays sharp on Retina displays.
-    #[cfg(target_os = "macos")]
-    let builder = builder.icon_templated(tauri::include_image!("icons/tray-icon-macos.png"));
-
-    #[cfg(not(target_os = "macos"))]
-    let builder = match app.default_window_icon() {
-        Some(icon) => builder.icon(icon.clone()),
-        None => builder,
-    };
-
-    builder
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "capture" => capture::begin(app.clone(), OverlayMode::Region),
-            "record" => capture::begin(app.clone(), OverlayMode::Record),
-            "record-monitor" => {
-                let handle = app.clone();
-                let report = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = record::record_monitor(handle, None).await {
-                        tracing::warn!(%error, "record monitor failed");
-                        capture::report_app_error(&report, error);
-                    }
-                });
-            }
-            "record-window" => {
-                if let Err(error) = record::open_window_picker(app) {
-                    tracing::warn!(%error, "window picker failed");
-                    capture::report_app_error(app, error);
-                }
-            }
-            "open" => show_main(app),
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .build(app)?;
-
-    Ok(())
 }
 
 /// Registers the capture shortcut from settings. A registration failure is
@@ -374,7 +307,7 @@ pub fn run() {
         .setup(|app| {
             let state = AppState::initialize(app.handle())?;
             app.manage(state);
-            setup_tray(app.handle())?;
+            tray::setup(app.handle())?;
             setup_hotkeys(app.handle())?;
             #[cfg(any(debug_assertions, feature = "dev-hooks"))]
             {

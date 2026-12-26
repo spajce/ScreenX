@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_autostart::ManagerExt;
 
 use screenx_capture::{MonitorInfo, list_monitors};
 use screenx_store::CaptureSummary;
@@ -141,38 +140,10 @@ pub fn settings_set(
 
 #[tauri::command]
 pub fn launch_at_login_get(app: AppHandle) -> Result<bool, AppError> {
-    app.autolaunch().is_enabled().map_err(|error| {
-        AppError::new(
-            "AUTOSTART_FAILED",
-            format!("Could not read the launch-at-login setting: {error}"),
-            Some("Open System Settings → General → Login Items to check it manually."),
-        )
-    })
+    crate::tray::autostart_enabled(&app)
 }
 
 #[tauri::command]
 pub fn launch_at_login_set(app: AppHandle, enabled: bool) -> Result<bool, AppError> {
-    let manager = app.autolaunch();
-    let result = if enabled {
-        manager.enable()
-    } else {
-        manager.disable()
-    };
-    result.map_err(|error| {
-        AppError::new(
-            "AUTOSTART_FAILED",
-            format!(
-                "Could not {} ScreenX at login: {error}",
-                if enabled { "enable" } else { "disable" }
-            ),
-            Some("Open System Settings → General → Login Items to change it manually."),
-        )
-    })?;
-    manager.is_enabled().map_err(|error| {
-        AppError::new(
-            "AUTOSTART_FAILED",
-            format!("Could not confirm the launch-at-login change: {error}"),
-            None,
-        )
-    })
+    crate::tray::set_autostart(&app, enabled)
 }

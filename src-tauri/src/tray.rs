@@ -59,6 +59,10 @@ impl TrayTarget {
 }
 
 pub(crate) fn setup(app: &AppHandle) -> tauri::Result<()> {
+    // Must run before the first menu is built so the observer sees every item.
+    #[cfg(target_os = "macos")]
+    install_macos_icon_visibility();
+
     let menu = build_menu(app)?;
     let builder = TrayIconBuilder::with_id("screenx")
         .menu(&menu)
@@ -104,6 +108,83 @@ pub(crate) fn setup(app: &AppHandle) -> tauri::Result<()> {
         .build(app)?;
 
     Ok(())
+}
+
+/// macOS 27 defaults menu-item images to `NSMenuItemImageVisibilityAutomatic`,
+/// which hides even icons with pixels attached. The bound AppKit bindings do
+/// not expose `preferredImageVisibility` yet, so opt every item in, including
+/// nested submenu rows, as menus are assembled and again when tracking starts.
+/// The observers live for the process and cover both the initial menu and the
+/// rebuilt one shown on each tray click.
+#[cfg(target_os = "macos")]
+fn install_macos_icon_visibility() {
+    use std::ffi::c_long;
+    use std::ptr::NonNull;
+
+    use block2::RcBlock;
+    use objc2::msg_send;
+    use objc2::sel;
+    use objc2_app_kit::{NSMenu, NSMenuDidAddItemNotification, NSMenuDidBeginTrackingNotification};
+    use objc2_foundation::{
+        NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol,
+        NSOperationQueue,
+    };
+
+    fn reveal_menu_icons(menu: &NSMenu) {
+        for item in menu.itemArray().iter() {
+            // Older macOS versions have no such selector and keep their
+            // default image rendering. NSMenuItemImageVisibilityVisible == 1.
+            if item.respondsToSelector(sel!(setPreferredImageVisibility:)) {
+                let _: () = unsafe { msg_send![&*item, setPreferredImageVisibility: 1 as c_long] };
+            }
+            if let Some(submenu) = item.submenu() {
+                reveal_menu_icons(&submenu);
+            }
+        }
+    }
+
+    fn observe_menu_icons(
+        name: &'static NSNotificationName,
+        queue: Option<&NSOperationQueue>,
+        reveal: impl Fn(&NSMenu) + 'static,
+    ) {
+        let callback = RcBlock::new(move |notification: NonNull<NSNotification>| {
+            // SAFETY: AppKit passes a live notification for the duration of the call.
+            let Some(menu) = (unsafe { notification.as_ref().object() })
+                .and_then(|object| object.downcast::<NSMenu>().ok())
+            else {
+                return;
+            };
+            reveal(&menu);
+        });
+        // SAFETY: Both observers run on the main thread, and the callback only
+        // reads the live notification and edits that thread's menu items.
+        let token = unsafe {
+            NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                Some(name),
+                None,
+                queue,
+                &callback,
+            )
+        };
+        // The notification center retains the observation until it is removed;
+        // keep the token alive for the app's lifetime.
+        std::mem::forget(token);
+    }
+
+    // SAFETY: AppKit exposes both notification names as immutable process-lifetime statics.
+    let (did_add_item, did_begin_tracking) = unsafe {
+        (
+            NSMenuDidAddItemNotification,
+            NSMenuDidBeginTrackingNotification,
+        )
+    };
+    observe_menu_icons(
+        did_add_item,
+        Some(&NSOperationQueue::mainQueue()),
+        reveal_menu_icons,
+    );
+    observe_menu_icons(did_begin_tracking, None, reveal_menu_icons);
 }
 
 fn is_menu_click(event: &TrayIconEvent) -> bool {
@@ -224,21 +305,21 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         tauri::include_image!("icons/tray/record-monitor.png"),
         None,
     )?;
-    let read_text = IconMenuItem::with_id(
+    let read_text = action_item(
         app,
         "tools-ocr",
         "Read Text from Latest Image",
         true,
-        None::<Image<'_>>,
-        None::<&str>,
+        tauri::include_image!("icons/tray/read-text.png"),
+        None,
     )?;
-    let scan_qr = IconMenuItem::with_id(
+    let scan_qr = action_item(
         app,
         "tools-qr",
         "Scan QR Code from Latest Image",
         true,
-        None::<Image<'_>>,
-        None::<&str>,
+        tauri::include_image!("icons/tray/scan-qr.png"),
+        None,
     )?;
     let tools = Submenu::with_items(app, "Recognize Text/QR", true, &[&read_text, &scan_qr])?;
     tools.set_icon_templated(Some(tauri::include_image!("icons/tray/tools.png")))?;

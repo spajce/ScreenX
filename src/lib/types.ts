@@ -1,5 +1,16 @@
 export type Page = "history" | "settings" | "tools";
 
+/** A main-window destination selected from the native tray menu. */
+export type TrayTarget =
+  | { page: "history"; previewId?: string }
+  | { page: "tools"; tool: "ocr" | "qr" }
+  | { page: "settings" };
+
+export interface ToolRun {
+  tool: "ocr" | "qr";
+  nonce: number;
+}
+
 export interface MonitorInfo {
   id: number;
   name: string;

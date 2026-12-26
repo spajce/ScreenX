@@ -1,17 +1,22 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Check, Copy, Loader2, QrCode, ScanLine, ScanText } from "lucide-react";
 import { api, inTauri } from "../../lib/bridge";
 import { formatDimensions } from "../../lib/format";
 import { formatShortcut } from "../../lib/keys";
-import type { GeneratedQr, OcrResult, QrDetection } from "../../lib/types";
+import type { GeneratedQr, OcrResult, QrDetection, ToolRun } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 import { Kbd } from "../../components/ui/Kbd";
 import { Section } from "../../components/ui/Section";
 
 const SIZES = [256, 512, 1024] as const;
 
-export function ToolsPage() {
+interface ToolsPageProps {
+  run: ToolRun | null;
+  onRunHandled: (nonce: number) => void;
+}
+
+export function ToolsPage({ run, onRunHandled }: ToolsPageProps) {
   const desktop = inTauri();
   const [text, setText] = useState("");
   const [size, setSize] = useState<(typeof SIZES)[number]>(512);
@@ -27,6 +32,7 @@ export function ToolsPage() {
   const [reading, setReading] = useState(false);
   const [ocr, setOcr] = useState<OcrResult | null>(null);
   const [ocrMessage, setOcrMessage] = useState<string | null>(null);
+  const handledRun = useRef<number | null>(null);
 
   const copy = useCallback(async (value: string, kind: "path" | "text") => {
     try {
@@ -54,7 +60,7 @@ export function ToolsPage() {
     }
   };
 
-  const scanLatest = async () => {
+  const scanLatest = useCallback(async () => {
     setScanning(true);
     setError(null);
     setScanResult(null);
@@ -77,9 +83,9 @@ export function ToolsPage() {
     } finally {
       setScanning(false);
     }
-  };
+  }, []);
 
-  const readLatest = async () => {
+  const readLatest = useCallback(async () => {
     setReading(true);
     setError(null);
     setOcr(null);
@@ -97,7 +103,20 @@ export function ToolsPage() {
     } finally {
       setReading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!run || handledRun.current === run.nonce) return;
+    handledRun.current = run.nonce;
+    const section = document.getElementById(run.tool === "ocr" ? "tools-ocr" : "tools-qr");
+    window.requestAnimationFrame(() => section?.scrollIntoView({ block: "start" }));
+    if (run.tool === "ocr") {
+      void readLatest();
+    } else {
+      void scanLatest();
+    }
+    onRunHandled(run.nonce);
+  }, [onRunHandled, readLatest, run, scanLatest]);
 
   return (
     <div className="h-full overflow-y-auto">
@@ -193,6 +212,7 @@ export function ToolsPage() {
         </Section>
 
         <Section
+          id="tools-qr"
           title="Scan a QR code"
           description="Read the code in your latest image capture. The viewer also scans any single image."
         >
@@ -242,6 +262,7 @@ export function ToolsPage() {
         </Section>
 
         <Section
+          id="tools-ocr"
           title="Read text"
           description="OCR the newest image capture. The first run downloads 12 MB of local models; later runs work offline."
         >

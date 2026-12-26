@@ -10,7 +10,7 @@ import {
   Sun,
   Check,
 } from "lucide-react";
-import { api, AppError } from "../../lib/bridge";
+import { api, AppError, inTauri } from "../../lib/bridge";
 import { CAPTURE_ACCELERATOR, RECORD_ACCELERATOR } from "../../lib/keys";
 import type {
   AppInfo,
@@ -98,6 +98,33 @@ export function SettingsPage({
       cancelled = true;
     };
   }, [onHotkeyStatus]);
+
+  useEffect(() => {
+    if (!inTauri()) return;
+    let alive = true;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/api/event").then(async ({ listen }) => {
+      const stop = await listen<boolean>("settings://launch-at-login", (event) => {
+        if (!alive) return;
+        setLaunchAtLogin(event.payload);
+        setLaunchError(null);
+        setSettings((current) =>
+          current && current.launchAtLogin !== event.payload
+            ? { ...current, launchAtLogin: event.payload }
+            : current,
+        );
+      });
+      if (alive) {
+        unlisten = stop;
+      } else {
+        stop();
+      }
+    });
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (!settings) return;

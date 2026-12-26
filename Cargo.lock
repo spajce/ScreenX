@@ -4914,9 +4914,12 @@ name = "screenx"
 version = "0.2.4-rc.1"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "chrono",
  "image",
+ "objc2",
  "objc2-app-kit",
+ "objc2-foundation",
  "pinray",
  "screenx-annotate",
  "screenx-capture",

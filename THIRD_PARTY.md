@@ -21,36 +21,37 @@ component we ship or link against, with its license and the obligations we accep
 
 Shipped in the current build (versions are pinned by `Cargo.lock`):
 
-| Component                                | Version             | License           | Obligation                                                                                                   |
-| ---------------------------------------- | ------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| Tauri                                    | 2.13.0              | Apache-2.0 OR MIT | attribution only                                                                                             |
-| tauri-plugin-autostart                   | 2.7.0               | Apache-2.0 OR MIT | attribution only; launch at login (auto-launch 0.6.1, MIT, on macOS)                                         |
-| tauri-plugin-clipboard-manager           | 2.5.0               | Apache-2.0 OR MIT | attribution only                                                                                             |
-| tauri-plugin-dialog                      | 2.9.0               | Apache-2.0 OR MIT | attribution only                                                                                             |
-| tauri-plugin-fs (transitive via dialog)  | 2.8.0               | Apache-2.0 OR MIT | attribution only                                                                                             |
-| tauri-plugin-global-shortcut             | 2.4.1               | Apache-2.0 OR MIT | attribution only                                                                                             |
-| tauri-plugin-notification                | 2.8.1               | Apache-2.0 OR MIT | attribution only                                                                                             |
-| tauri-plugin-opener                      | 2.7.3               | Apache-2.0 OR MIT | attribution only                                                                                             |
-| tauri-plugin-single-instance             | 2.5.5               | Apache-2.0 OR MIT | attribution only                                                                                             |
-| xcap                                     | 0.9.11              | Apache-2.0        | attribution only                                                                                             |
-| image                                    | 0.25.10             | MIT OR Apache-2.0 | attribution only                                                                                             |
-| pinray                                   | 0.2.9               | MIT               | attribution only; system audio through ScreenCaptureKit (macOS)                                              |
-| FFmpeg                                   | 7.1.1 (LGPL build)  | LGPL-2.1-or-later | sidecar executable only; H.264/HEVC encode and AAC remux; not distributed in the repo; build script + notice |
-| gif                                      | 0.14.2              | MIT OR Apache-2.0 | attribution only                                                                                             |
-| rxing                                    | 0.9.4               | Apache-2.0        | attribution only; QR encode/decode                                                                           |
-| ocrs                                     | 0.14.0              | Apache-2.0        | attribution only; OCR inference via RTen                                                                     |
-| rten                                     | 0.28.0              | Apache-2.0 OR MIT | attribution only; ONNX inference runtime                                                                     |
-| rten-tensor                              | 0.28.0              | Apache-2.0 OR MIT | attribution only; tensor type shared with the rten engine                                                    |
-| ureq / sha2                              | 2.12.1 / 0.10.9     | Apache-2.0 OR MIT | attribution only; model download + digest verification                                                       |
-| objc2 (macOS)                            | 0.6.5               | MIT               | attribution only; Vision/Core Video interop                                                                 |
-| objc2-foundation / objc2-core-graphics   | 0.3.2               | MIT               | attribution only                                                                                             |
-| objc2-app-kit (macOS)                    | 0.3.2               | MIT               | attribution only; native window level for the capture overlay                                               |
-| objc2-core-video / objc2-vision (macOS)  | 0.3.2               | Zlib OR Apache-2.0 OR MIT | attribution only; on-device subject mask                                                              |
-| rusqlite (bundled SQLite 3.x)            | 0.43.0              | MIT               | SQLite public-domain notice in About                                                                         |
-| serde / serde_json                       | 1.x                 | Apache-2.0 OR MIT | attribution only                                                                                             |
-| chrono                                   | 0.4.45              | Apache-2.0 OR MIT | attribution only                                                                                             |
-| thiserror / tracing / tracing-subscriber | 2.x / 0.1.x / 0.3.x | Apache-2.0 OR MIT | attribution only                                                                                             |
-| @playwright/test (dev)                   | 1.65.2              | Apache-2.0        | not shipped                                                                                                  |
+| Component                                | Version             | License                   | Obligation                                                                                                   |
+| ---------------------------------------- | ------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Tauri                                    | 2.13.0              | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| tauri-plugin-autostart                   | 2.7.0               | Apache-2.0 OR MIT         | attribution only; launch at login (auto-launch 0.6.1, MIT, on macOS)                                         |
+| tauri-plugin-clipboard-manager           | 2.5.0               | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| tauri-plugin-dialog                      | 2.9.0               | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| tauri-plugin-fs (transitive via dialog)  | 2.8.0               | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| tauri-plugin-global-shortcut             | 2.4.1               | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| tauri-plugin-notification                | 2.8.1               | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| tauri-plugin-opener                      | 2.7.3               | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| tauri-plugin-single-instance             | 2.5.5               | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| xcap                                     | 0.9.11              | Apache-2.0                | attribution only                                                                                             |
+| image                                    | 0.25.10             | MIT OR Apache-2.0         | attribution only                                                                                             |
+| pinray                                   | 0.2.9               | MIT                       | attribution only; system audio through ScreenCaptureKit (macOS)                                              |
+| FFmpeg                                   | 7.1.1 (LGPL build)  | LGPL-2.1-or-later         | sidecar executable only; H.264/HEVC encode and AAC remux; not distributed in the repo; build script + notice |
+| gif                                      | 0.14.2              | MIT OR Apache-2.0         | attribution only                                                                                             |
+| rxing                                    | 0.9.4               | Apache-2.0                | attribution only; QR encode/decode                                                                           |
+| ocrs                                     | 0.14.0              | Apache-2.0                | attribution only; OCR inference via RTen                                                                     |
+| rten                                     | 0.28.0              | Apache-2.0 OR MIT         | attribution only; ONNX inference runtime                                                                     |
+| rten-tensor                              | 0.28.0              | Apache-2.0 OR MIT         | attribution only; tensor type shared with the rten engine                                                    |
+| ureq / sha2                              | 2.12.1 / 0.10.9     | Apache-2.0 OR MIT         | attribution only; model download + digest verification                                                       |
+| objc2 (macOS)                            | 0.6.5               | MIT                       | attribution only; Vision/Core Video interop and tray menu visibility                                         |
+| objc2-foundation / objc2-core-graphics   | 0.3.2               | MIT                       | attribution only; tray menu notifications                                                                    |
+| block2 (macOS)                           | 0.6.2               | MIT                       | attribution only; tray menu visibility observer                                                              |
+| objc2-app-kit (macOS)                    | 0.3.2               | MIT                       | attribution only; native window level and tray menu item visibility                                          |
+| objc2-core-video / objc2-vision (macOS)  | 0.3.2               | Zlib OR Apache-2.0 OR MIT | attribution only; on-device subject mask                                                                     |
+| rusqlite (bundled SQLite 3.x)            | 0.43.0              | MIT                       | SQLite public-domain notice in About                                                                         |
+| serde / serde_json                       | 1.x                 | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| chrono                                   | 0.4.45              | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| thiserror / tracing / tracing-subscriber | 2.x / 0.1.x / 0.3.x | Apache-2.0 OR MIT         | attribution only                                                                                             |
+| @playwright/test (dev)                   | 1.65.2              | Apache-2.0                | not shipped                                                                                                  |
 
 Planned (not yet linked; add the row when the dependency lands):
 ez-ffmpeg 0.20.0 (Apache-2.0), imageproc 0.27.0, fast_image_resize 6.2.0, photon-rs 0.3.3
@@ -73,12 +74,12 @@ ez-ffmpeg 0.20.0 (Apache-2.0), imageproc 0.27.0, fast_image_resize 6.2.0, photon
 
 ## 3. Fonts and assets
 
-| Asset                             | License                          | Notes                                                                                                               |
-| --------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Inter (unmodified WOFF2)          | OFL-1.1                          | ship `OFL.txt`; do not subset or rename — the reserved font name forbids modified distributions under the same name |
-| JetBrains Mono (unmodified WOFF2) | OFL-1.1                          | ship `OFL.txt`; same reserved-name rule                                                                             |
-| Tray action glyphs (`src-tauri/icons/tray/*.png`) | ISC; Feather-derived portions MIT | rasterized from `lucide-react` icon geometry; notice and license shipped in `src-tauri/icons/tray/LICENSE.txt` |
-| App icon and illustrations        | original, © ScreenX contributors | MIT OR Apache-2.0                                                                                                   |
+| Asset                                             | License                           | Notes                                                                                                               |
+| ------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Inter (unmodified WOFF2)                          | OFL-1.1                           | ship `OFL.txt`; do not subset or rename — the reserved font name forbids modified distributions under the same name |
+| JetBrains Mono (unmodified WOFF2)                 | OFL-1.1                           | ship `OFL.txt`; same reserved-name rule                                                                             |
+| Tray action glyphs (`src-tauri/icons/tray/*.png`) | ISC; Feather-derived portions MIT | rasterized from `lucide-react` icon geometry; notice and license shipped in `src-tauri/icons/tray/LICENSE.txt`      |
+| App icon and illustrations                        | original, © ScreenX contributors  | MIT OR Apache-2.0                                                                                                   |
 
 ## 4. FFmpeg (LGPL sidecar)
 
@@ -86,9 +87,9 @@ ez-ffmpeg 0.20.0 (Apache-2.0), imageproc 0.27.0, fast_image_resize 6.2.0, photon
 --disable-nonfree --disable-doc --disable-debug --disable-network --enable-avdevice
 --enable-indev=avfoundation --disable-postproc --disable-ffplay --enable-videotoolbox
 --enable-audiotoolbox`, then `make && make install`. Framework autodetection must stay on
-(no `--disable-autodetect`) or `avfoundation` silently disappears. `scripts/build-ffmpeg.sh`
-reproduces the build into the app cache (`tools/ffmpeg/bin/ffmpeg`). The camera bubble runs inside
-this child process; it is not linked into the app.
+  (no `--disable-autodetect`) or `avfoundation` silently disappears. `scripts/build-ffmpeg.sh`
+  reproduces the build into the app cache (`tools/ffmpeg/bin/ffmpeg`). The camera bubble runs inside
+  this child process; it is not linked into the app.
 - Linux uses the same LGPL flags plus `--enable-vaapi --enable-libdrm --enable-indev=v4l2` through
   `scripts/build-ffmpeg.sh`, which verifies `h264_vaapi` and the V4L2 input. It requires the libva
   and libdrm development headers (`libva-dev`, `libdrm-dev`, `pkg-config`). The resulting sidecar
@@ -117,11 +118,11 @@ this child process; it is not linked into the app.
 
 ## 5. Models and data
 
-| Model                                                    | Source license                                   | Distribution decision                 |
-| -------------------------------------------------------- | ------------------------------------------------ | ------------------------------------- |
-| U²-Net-p subject matte (`u2netp.onnx`, 4.6 MB, non-macOS) | Apache-2.0 (U²-Net, Xuebin Qin)                  | download on first use with a pinned SHA-256, never bundled |
-| tesseract `tessdata_best` `eng` (and optional languages) | Apache-2.0 (verify per file)                     | bundled subset, license file included |
-| ocrs models                                              | verify at adoption                               | bundled or downloaded per size        |
+| Model                                                     | Source license                  | Distribution decision                                      |
+| --------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------- |
+| U²-Net-p subject matte (`u2netp.onnx`, 4.6 MB, non-macOS) | Apache-2.0 (U²-Net, Xuebin Qin) | download on first use with a pinned SHA-256, never bundled |
+| tesseract `tessdata_best` `eng` (and optional languages)  | Apache-2.0 (verify per file)    | bundled subset, license file included                      |
+| ocrs models                                               | verify at adoption              | bundled or downloaded per size                             |
 
 ## 6. Attribution surface
 

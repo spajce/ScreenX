@@ -77,6 +77,7 @@ ez-ffmpeg 0.20.0 (Apache-2.0), imageproc 0.27.0, fast_image_resize 6.2.0, photon
 | --------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Inter (unmodified WOFF2)          | OFL-1.1                          | ship `OFL.txt`; do not subset or rename — the reserved font name forbids modified distributions under the same name |
 | JetBrains Mono (unmodified WOFF2) | OFL-1.1                          | ship `OFL.txt`; same reserved-name rule                                                                             |
+| Tray action glyphs (`src-tauri/icons/tray/*.png`) | ISC; Feather-derived portions MIT | rasterized from `lucide-react` icon geometry; notice and license shipped in `src-tauri/icons/tray/LICENSE.txt` |
 | App icon and illustrations        | original, © ScreenX contributors | MIT OR Apache-2.0                                                                                                   |
 
 ## 4. FFmpeg (LGPL sidecar)

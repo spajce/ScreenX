@@ -739,7 +739,9 @@ Floating copy above all windows (optional "always on top" per pin). Drag to move
 
 ### 5.9 Tray and hotkeys
 
-Tray menu: `Capture region · Capture window · Capture monitor · Fullscreen · Last region · Record screen · History · Settings · Quit` + the 5 most recent thumbs.
+Tray menu, grouped with separators: `Open ScreenX` · `Capture Area · Capture Window · Capture Monitor · Capture Full Screen · Capture Last Area` · `Record Area · Record Window · Record Monitor` · `Recognize Text/QR` submenu (`Read Text from Latest Image`, `Scan QR Code from Latest Image`) · `Open Latest Capture` · `Recent Captures` (the 5 most recent, with 36 px thumbnails and a kind + age label such as `Screenshot · 2 min ago`) · `History` · `Launch at Startup` (checked from the real OS state) · `Settings` · `Quit ScreenX`.
+The menu is rebuilt when it opens, so recents, the startup check, and shortcut labels stay current. Capture Area and Record Area show their configured global shortcuts. Tray destinations bring the main window forward: a recent row opens that capture, History and Open Latest Capture manage focus like the title bar, and the Tools entries open the Tools page, scroll to the matching section, and run that action once on the newest image. Tray failures use the existing inline main-window banner.
+Primary rows carry leading line glyphs, with the app mark on Open ScreenX and both submenu headers marked as well. On macOS the action glyphs are templates tinted by the system; other platforms keep their slate colour.
 On macOS the tray shows a template glyph, not the app icon: the system tints its alpha mask to
 stay legible in light and dark menu bars and against any wallpaper.
 The Dock and app switcher use a full-bleed variant of the app icon so recent macOS releases do not
